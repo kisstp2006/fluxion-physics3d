@@ -249,7 +249,7 @@ const Builder = struct {
                 const a = t.v[i];
                 const b = t.v[(i + 1) % 3];
                 const across = self.edge_owner.get(.{ b, a }) orelse continue;
-                if (std.mem.indexOfScalar(u32, visible.items, across) == null) try horizon.append(self.gpa, .{ a, b });
+                if (std.mem.findScalar(u32, visible.items, across) == null) try horizon.append(self.gpa, .{ a, b });
             }
         }
         for (visible.items) |at| self.kill(at);
@@ -321,7 +321,7 @@ const Builder = struct {
                     const a = t.v[i];
                     const b = t.v[(i + 1) % 3];
                     const across = self.edge_owner.get(.{ b, a }) orelse continue;
-                    if (std.mem.indexOfScalar(u32, group.items, across) != null) continue;
+                    if (std.mem.findScalar(u32, group.items, across) != null) continue;
                     try boundary.put(gpa, a, b);
                 }
             }
@@ -349,7 +349,7 @@ const Builder = struct {
         }
 
         // Each edge once, with the face either side of it.
-        var edge_set: std.AutoArrayHashMapUnmanaged([2]u16, [2]u16) = .empty;
+        var edge_set: std.array_hash_map.Auto([2]u16, [2]u16) = .empty;
         defer edge_set.deinit(gpa);
         for (faces.items, 0..) |face, f| {
             const corners = face_vertices.items[face.first..][0..face.count];

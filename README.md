@@ -1,6 +1,6 @@
 # Fluxion Physics 3D
 
-Rigid bodies in space. For Zig 0.16, on any machine and in a browser.
+Rigid bodies in space. For Zig 0.17, on any machine and in a browser.
 
 | Module | What it is |
 | --- | --- |

@@ -37,7 +37,7 @@ pub fn build(b: *std.Build) void {
 fn module(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.lang.Optimize,
     /// `.private` for the browser build, which is made for wasm whatever the
     /// target and must not take the name a consumer asks for.
     kind: enum { exported, private },
