@@ -11,16 +11,16 @@
         // these types is this one: a path here and a pin there would be two
         // copies of one library, and two `Vec3`s the compiler will not mix.
         .fluxion_math = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-math#1868bdb33577c9653d355f59ddd7ea1177b0cfaa",
-            .hash = "fluxion_math-0.1.0-dfpZBX_OGQDOAYcHTfGTFzjg8z8S6olSgZrJvIXVeW2f",
+            .url = "git+https://github.com/kisstp2006/fluxion-math#1d1f9c01f8f7899b27138f017e00911beb00091f",
+            .hash = "fluxion_math-0.2.0-dfpZBecrGgAcs_1BYcVDK3P4NNJGVjmu4PEKrAFvw3gK",
         },
 
         // Generational handles: what a body and a shape are known by, so a
         // game holding one to a body that has been destroyed finds nothing
         // rather than whatever took its slot.
         .fluxion_id = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-id#e3edea27d6f400116a95c0a80c08db9e4d134f12",
-            .hash = "fluxion_id-0.1.0--9Hv-iARBQBEDRul1NUEj0YIkC26XNewehht9xldmQsK",
+            .url = "git+https://github.com/kisstp2006/fluxion-id#a27e34c981598dfcc926f0153f44c346977816cd",
+            .hash = "fluxion_id-0.2.0--9Hv-sEUBQAuwuwAJ7vgqTjBuRug9HFtXyWTypJIsxQ_",
         },
     },
     .paths = .{
