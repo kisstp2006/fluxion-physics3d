@@ -19,7 +19,7 @@ pub fn build(b: *std.Build) void {
     const wasm_target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
     const wasm = b.addLibrary(.{
         .name = "fluxion-physics3d-wasm",
-        .root_module = module(b, wasm_target, .ReleaseSmall, .private),
+        .root_module = module(b, wasm_target, .small, .private),
     });
     test_step.dependOn(&wasm.step);
 
