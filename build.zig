@@ -23,6 +23,21 @@ pub fn build(b: *std.Build) void {
     });
     test_step.dependOn(&wasm.step);
 
+    // zig build bench [-- --out physics3d.json]: steps at several body
+    // counts, the broad and narrow phase alone, queries against a level of
+    // triangles and stacks, all built from a fixed seed. Always optimised: a
+    // debug build's timings say nothing.
+    const bench_optimize: std.lang.Optimize = if (optimize == .debug) .fast else optimize;
+    const bench = b.addExecutable(.{ .name = "fluxion-physics3d-bench", .root_module = b.createModule(.{
+        .root_source_file = b.path("bench/bench.zig"),
+        .target = target,
+        .optimize = bench_optimize,
+        .imports = &.{.{ .name = "fluxion_physics3d", .module = module(b, target, bench_optimize, .private) }},
+    }) });
+    const run_bench = b.addRunArtifact(bench);
+    run_bench.addPassthruArgs();
+    b.step("bench", "Time steps, broad and narrow phase, queries and stacks").dependOn(&run_bench.step);
+
     // zig build docs -> zig-out/docs
     const docs_lib = b.addLibrary(.{ .name = "fluxion-physics3d", .root_module = mod });
     b.step("docs", "Generate API documentation into zig-out/docs").dependOn(&b.addInstallDirectory(.{
