@@ -2,6 +2,9 @@
 
 const std = @import("std");
 
+const core_dir = "Code/EnginePlugins/Physics3D/";
+const test_dir = "UnitTests/EnginePluginsTest/Physics3D/";
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -38,6 +41,58 @@ pub fn build(b: *std.Build) void {
     run_bench.addPassthruArgs();
     b.step("bench", "Time steps, broad and narrow phase, queries and stacks").dependOn(&run_bench.step);
 
+    // The C API (Code/EnginePlugins/Physics3D/): this library exported, as
+    // a static and a shared library with its header, for C, C3 and C#.
+    const static = cLibrary(b, target, bench_optimize, "fluxion_physics3d_static", .static);
+    const shared = cLibrary(b, target, bench_optimize, "fluxion_physics3d", .dynamic);
+    const native = b.step("native", "Build the C API as a static and a shared library, with its headers");
+    native.dependOn(&b.addInstallArtifact(static, .{}).step);
+    if (!target.result.cpu.arch.isWasm()) native.dependOn(&b.addInstallArtifact(shared, .{}).step);
+    b.getInstallStep().dependOn(native);
+    test_step.dependOn(&cLibrary(b, wasm_target, .small, "fluxion_physics3d_page", .static).step);
+
+    // The exports against the header, through translate-c: its layouts, and
+    // the same scene stepped through the C API and the Zig one, to the bit.
+    const header = b.addTranslateC(.{ .root_source_file = b.path(core_dir ++ "fluxion_physics3d.h"), .target = target, .optimize = optimize });
+    for (cIncludes(b)) |dir| header.addIncludePath(dir);
+    const api_tests = b.addTest(.{ .name = "fluxion-physics3d-c-api-tests", .root_module = cModule(b, target, optimize) });
+    api_tests.root_module.addImport("fluxion_physics3d_h", header.createModule());
+    test_step.dependOn(&b.addRunArtifact(api_tests).step);
+
+    // The header from C.
+    const c_test_mod = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
+    for (cIncludes(b)) |dir| c_test_mod.addIncludePath(dir);
+    c_test_mod.addCSourceFile(.{ .file = b.path(test_dir ++ "physics3d_c.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" } });
+    c_test_mod.linkLibrary(static);
+    const run_c_test = b.addRunArtifact(b.addExecutable(.{ .name = "fluxion-physics3d-c-tests", .root_module = c_test_mod }));
+    run_c_test.expectExitCode(0);
+    test_step.dependOn(&run_c_test.step);
+
+    // zig build test-c3: the C3 module's tests, against the static library.
+    const c3c = b.option([]const u8, "c3c", "Path to the C3 compiler (c3c)") orelse "c3c";
+    const c3 = b.addSystemCommand(&.{ c3c, "compile-test", "--test-quiet" });
+    c3.addFileArg2(b.path(core_dir ++ "C3/fluxion_physics3d.c3"), .{ .make_absolute = true });
+    c3.addFileArg2(b.path(test_dir ++ "fluxion_physics3d_test.c3"), .{ .make_absolute = true });
+    c3.addArg("-l");
+    c3.addFileArg2(static.getEmittedBin(), .{ .make_absolute = true });
+    if (target.result.os.tag == .windows) c3.addArgs(&.{ "-l", "kernel32" });
+    c3.addArg("--obj-out");
+    _ = c3.addOutputDirectoryArg2("c3-obj", .{ .make_absolute = true });
+    c3.addArg("-o");
+    _ = c3.addOutputFileArg2("fluxion-physics3d-c3-tests", .{ .make_absolute = true });
+    const c3_scratch = b.addWriteFiles();
+    _ = c3_scratch.add("README", "c3c working directory");
+    c3.setCwd(c3_scratch.getDirectory());
+    b.step("test-c3", "Run the C3 module's tests").dependOn(&c3.step);
+
+    // zig build test-managed: the C# layer against the shared library.
+    const dotnet = b.option([]const u8, "dotnet", "Path to the .NET SDK's dotnet") orelse "dotnet";
+    const managed = b.addSystemCommand(&.{ dotnet, "run", "--project" });
+    managed.addFileArg(b.path(test_dir ++ "Fluxion.Physics3D.Tests/Fluxion.Physics3D.Tests.csproj"));
+    managed.addArgs(&.{ "--configuration", "Release" });
+    managed.addDirectoryArg2(shared.getEmittedBin().dirname(), .{ .prefix = "--property:FluxionPhysics3DNativeDir=", .make_absolute = true });
+    b.step("test-managed", "Run the C# layer's tests (.NET 10)").dependOn(&managed.step);
+
     // zig build docs -> zig-out/docs
     const docs_lib = b.addLibrary(.{ .name = "fluxion-physics3d", .root_module = mod });
     b.step("docs", "Generate API documentation into zig-out/docs").dependOn(&b.addInstallDirectory(.{
@@ -70,4 +125,41 @@ fn module(
         },
     };
     return if (kind == .exported) b.addModule("fluxion_physics3d", options) else b.createModule(options);
+}
+
+/// The C API's module: the exports, over the library.
+fn cModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
+    const m = b.createModule(.{
+        .root_source_file = b.path(core_dir ++ "Implementation/fluxion_physics3d_c.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = target.result.os.tag != .freestanding,
+        .pic = true,
+    });
+    m.addImport("fluxion_physics3d", module(b, target, optimize, .private));
+    return m;
+}
+
+fn cLibrary(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+    name: []const u8,
+    linkage: std.builtin.LinkMode,
+) *std.Build.Step.Compile {
+    const lib = b.addLibrary(.{ .name = name, .linkage = linkage, .root_module = cModule(b, target, optimize) });
+    // What a C3 or C program linking the static library would not otherwise
+    // have: the stack probes and the arithmetic Zig calls out to.
+    if (linkage == .static) lib.bundle_compiler_rt = true;
+    lib.installHeader(b.path(core_dir ++ "fluxion_physics3d.h"), "fluxion_physics3d.h");
+    for (cIncludes(b), [_][]const u8{ "fluxion_basics.h", "fluxion_math.h" }) |dir, header| lib.installHeader(dir.path(b, header), header);
+    return lib;
+}
+
+/// Where the header's includes are: Fluxion Foundation's and Math's.
+fn cIncludes(b: *std.Build) [2]std.Build.LazyPath {
+    return .{
+        b.dependency("fluxion_foundation", .{}).path("Code/Foundation/Basics"),
+        b.dependency("fluxion_math", .{}).path("Code/Foundation/Math"),
+    };
 }

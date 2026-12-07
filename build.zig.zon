@@ -6,6 +6,12 @@
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0xa4f40c7176468be3,
     .dependencies = .{
+        // fluxion_basics.h: the export macros the C header uses.
+        .fluxion_foundation = .{
+            .url = "git+https://github.com/kisstp2006/fluxion-foundation#e6d840da6883e2604f55a140177b3cc8814498c1",
+            .hash = "fluxion_foundation-0.1.0-mkzx8FxDAAC21koYy6Gfa0wpFwQV0-8AuOrBLZsegVpZ",
+        },
+
         // `Vec3`, `Quat` and `Mat3`, and the arithmetic on them. Pinned to
         // the commit every other package names, so the engine's copy of
         // these types is this one: a path here and a pin there would be two
@@ -27,6 +33,8 @@
         "build.zig",
         "build.zig.zon",
         "src",
+        "Code",
+        "UnitTests",
         "README.md",
         "LICENSE",
     },

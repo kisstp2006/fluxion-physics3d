@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PackageId>Fluxion.Physics3D</PackageId>
+    <Version>0.2.2</Version>
+    <Description>C# layer over Fluxion Physics 3D, the Zig library through its C API: rigid bodies in space - balls, boxes, capsules, cylinders, hulls and meshes - ball and hinge joints, queries and contact events.</Description>
+    <!-- Where the shared library is: `zig build native` puts it in zig-out/bin (Windows) or zig-out/lib. -->
+    <FluxionPhysics3DNativeDir Condition="'$(FluxionPhysics3DNativeDir)' == '' and '$(OS)' == 'Windows_NT'">$(MSBuildThisFileDirectory)../../../../../zig-out/bin</FluxionPhysics3DNativeDir>
+    <FluxionPhysics3DNativeDir Condition="'$(FluxionPhysics3DNativeDir)' == ''">$(MSBuildThisFileDirectory)../../../../../zig-out/lib</FluxionPhysics3DNativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(FluxionPhysics3DNativeDir)/*fluxion_physics3d.so;$(FluxionPhysics3DNativeDir)/*fluxion_physics3d.dylib;$(FluxionPhysics3DNativeDir)/*fluxion_physics3d.dll"
+          Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
