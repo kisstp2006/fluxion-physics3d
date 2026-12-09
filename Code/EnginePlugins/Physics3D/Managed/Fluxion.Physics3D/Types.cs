@@ -46,6 +46,10 @@ public readonly record struct Body(ulong Value)
 public readonly record struct Shape(ulong Value)
 {
     public bool IsNone => Value == 0;
+
+    /// <summary>Its slot in the world: a shape made after another was destroyed may take the other's slot, never its
+    /// value.</summary>
+    public uint Index => (uint)Value;
 }
 
 /// <summary>A joint between two bodies. Default: none.</summary>
@@ -377,14 +381,13 @@ public struct QueryFilter
     /// <summary>A body it looks through: none.</summary>
     public Body Ignore;
 
-    public static unsafe QueryFilter Default
+    public static QueryFilter Default { get; } = MadeByTheLibrary();
+
+    private static unsafe QueryFilter MadeByTheLibrary()
     {
-        get
-        {
-            QueryFilter made;
-            Native.QueryFilterInit(&made);
-            return made;
-        }
+        QueryFilter made;
+        Native.QueryFilterInit(&made);
+        return made;
     }
 }
 
