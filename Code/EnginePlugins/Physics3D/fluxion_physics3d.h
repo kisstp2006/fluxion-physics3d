@@ -78,6 +78,13 @@ FX_PHYSICS3D_API fx_physics3d_status fx_physics3d_mesh_create(const fx_physics3d
                                                               const uint32_t *indices, size_t index_count,
                                                               fx_physics3d_mesh **out);
 FX_PHYSICS3D_API void fx_physics3d_mesh_destroy(fx_physics3d_mesh *mesh);
+/* A hull's corners, and its faces cut into triangles wound counter-clockwise seen from outside, three corner
+ * indices each; a mesh's the same. Each says how many it has and writes as many as `capacity` takes: a null
+ * `out` asks only how many. */
+FX_PHYSICS3D_API size_t fx_physics3d_hull_vertices(const fx_physics3d_hull *hull, fx_physics3d_vec3 *out, size_t capacity);
+FX_PHYSICS3D_API size_t fx_physics3d_hull_triangles(const fx_physics3d_hull *hull, uint32_t *out, size_t capacity);
+FX_PHYSICS3D_API size_t fx_physics3d_mesh_vertices(const fx_physics3d_mesh *mesh, fx_physics3d_vec3 *out, size_t capacity);
+FX_PHYSICS3D_API size_t fx_physics3d_mesh_triangles(const fx_physics3d_mesh *mesh, uint32_t *out, size_t capacity);
 
 typedef enum fx_physics3d_geometry_type {
     FX_PHYSICS3D_SPHERE = 0,

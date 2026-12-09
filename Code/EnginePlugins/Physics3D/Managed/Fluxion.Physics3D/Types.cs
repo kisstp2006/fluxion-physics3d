@@ -101,6 +101,43 @@ public unsafe struct Geometry
     public static Geometry Cylinder(float halfHeight, float radius) => new() { Type = GeometryType.Cylinder, HalfHeight = halfHeight, RoundRadius = radius };
     public static Geometry Of(Hull hull) => new() { Type = GeometryType.Hull, Solid = hull.Core };
     public static Geometry Of(Mesh mesh) => new() { Type = GeometryType.Mesh, Solid = mesh.Core };
+
+    /// <summary>A hull's or a mesh's corners: how many there are; none for any other.</summary>
+    public readonly int VertexCount => Type switch
+    {
+        GeometryType.Hull => (int)Native.HullVertices(Solid, null, 0),
+        GeometryType.Mesh => (int)Native.MeshVertices(Solid, null, 0),
+        _ => 0,
+    };
+
+    /// <summary>A hull's faces, or a mesh, as triangles: how many corner indices they take, three each.</summary>
+    public readonly int IndexCount => Type switch
+    {
+        GeometryType.Hull => (int)Native.HullTriangles(Solid, null, 0),
+        GeometryType.Mesh => (int)Native.MeshTriangles(Solid, null, 0),
+        _ => 0,
+    };
+
+    /// <summary>A hull's or a mesh's corners, as many as <paramref name="into"/> takes.</summary>
+    public readonly void CopyVertices(Span<Vector3> into)
+    {
+        fixed (Vector3* output = into)
+        {
+            if (Type == GeometryType.Hull) Native.HullVertices(Solid, output, (nuint)into.Length);
+            else if (Type == GeometryType.Mesh) Native.MeshVertices(Solid, output, (nuint)into.Length);
+        }
+    }
+
+    /// <summary>A hull's faces, wound counter-clockwise seen from outside, or a mesh's triangles: three corner
+    /// indices each, as many as <paramref name="into"/> takes.</summary>
+    public readonly void CopyIndices(Span<uint> into)
+    {
+        fixed (uint* output = into)
+        {
+            if (Type == GeometryType.Hull) Native.HullTriangles(Solid, output, (nuint)into.Length);
+            else if (Type == GeometryType.Mesh) Native.MeshTriangles(Solid, output, (nuint)into.Length);
+        }
+    }
 }
 
 /// <summary>A convex solid round any points, at least four and not in one plane.</summary>

@@ -71,6 +71,7 @@ fn void a_hull_a_hinge_and_queries() @test
 	physics3d::Vec3[4] tetra = { { -0.5f, 0, -0.5f }, { 0.5f, 0, -0.5f }, { 0, 0, 0.5f }, { 0, 0.8f, 0 } };
 	physics3d::Hull rock_hull = physics3d::hull(&tetra)!!;
 	defer rock_hull.destroy();
+	assert(rock_hull.vertices(null, 0) == 4 && rock_hull.triangles(null, 0) == 12);
 
 	add(w, physics3d::STATIC, { 0, -0.5f, 0 }, physics3d::box({ 20, 0.5f, 20 }));
 	physics3d::Body rock = add(w, physics3d::DYNAMIC, { -3, 2, 0 }, rock_hull.geometry());

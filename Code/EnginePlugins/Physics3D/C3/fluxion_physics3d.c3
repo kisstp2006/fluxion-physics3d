@@ -235,6 +235,13 @@ fn Mesh? mesh(Vec3[] vertices, uint[] indices)
 extern fn void Hull.destroy(self) @cname("fx_physics3d_hull_destroy");
 extern fn void Mesh.destroy(self) @cname("fx_physics3d_mesh_destroy");
 
+<* Its corners, and its faces as triangles wound outwards, three indices each: how many it has, as many written as
+   `capacity` takes; a null `out` asks only how many. *>
+extern fn usz Hull.vertices(self, Vec3* out, usz capacity) @cname("fx_physics3d_hull_vertices");
+extern fn usz Hull.triangles(self, uint* out, usz capacity) @cname("fx_physics3d_hull_triangles");
+extern fn usz Mesh.vertices(self, Vec3* out, usz capacity) @cname("fx_physics3d_mesh_vertices");
+extern fn usz Mesh.triangles(self, uint* out, usz capacity) @cname("fx_physics3d_mesh_triangles");
+
 fn ShapeDef shape_def(Geometry geometry)
 {
 	ShapeDef d;

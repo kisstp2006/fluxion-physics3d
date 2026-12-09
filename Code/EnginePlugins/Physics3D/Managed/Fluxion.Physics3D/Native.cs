@@ -32,6 +32,22 @@ internal static unsafe partial class Native
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial void MeshDestroy(void* mesh);
 
+    [LibraryImport(Library, EntryPoint = "fx_physics3d_hull_vertices")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nuint HullVertices(void* hull, Vector3* output, nuint capacity);
+
+    [LibraryImport(Library, EntryPoint = "fx_physics3d_hull_triangles")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nuint HullTriangles(void* hull, uint* output, nuint capacity);
+
+    [LibraryImport(Library, EntryPoint = "fx_physics3d_mesh_vertices")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nuint MeshVertices(void* mesh, Vector3* output, nuint capacity);
+
+    [LibraryImport(Library, EntryPoint = "fx_physics3d_mesh_triangles")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nuint MeshTriangles(void* mesh, uint* output, nuint capacity);
+
     [LibraryImport(Library, EntryPoint = "fx_physics3d_settings_init")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial void SettingsInit(Settings* settings);

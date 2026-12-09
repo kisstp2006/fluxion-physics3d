@@ -226,6 +226,54 @@ export fn fx_physics3d_mesh_destroy(mesh: ?*p.Mesh) void {
     gpa.destroy(m);
 }
 
+/// A hull's corners: how many it has, as many written as `capacity` takes.
+export fn fx_physics3d_hull_vertices(hull: *const p.Hull, out: ?[*]Vec3, capacity: usize) usize {
+    if (out) |into| {
+        const written = @min(capacity, hull.vertices.len);
+        @memcpy(into[0..written], hull.vertices[0..written]);
+    }
+    return hull.vertices.len;
+}
+
+/// A hull's faces cut into triangles, wound counter-clockwise seen from
+/// outside, three corner indices each: how many indices it has, as many
+/// written as `capacity` takes.
+export fn fx_physics3d_hull_triangles(hull: *const p.Hull, out: ?[*]u32, capacity: usize) usize {
+    var count: usize = 0;
+    for (hull.faces) |face| {
+        const corners = hull.face_vertices[face.first..][0..face.count];
+        for (1..corners.len -| 1) |second| {
+            for ([3]u16{ corners[0], corners[second], corners[second + 1] }) |corner| {
+                if (out) |into| {
+                    if (count < capacity) into[count] = corner;
+                }
+                count += 1;
+            }
+        }
+    }
+    return count;
+}
+
+/// A mesh's corners: how many it has, as many written as `capacity` takes.
+export fn fx_physics3d_mesh_vertices(mesh: *const p.Mesh, out: ?[*]Vec3, capacity: usize) usize {
+    if (out) |into| {
+        const written = @min(capacity, mesh.vertices.len);
+        @memcpy(into[0..written], mesh.vertices[0..written]);
+    }
+    return mesh.vertices.len;
+}
+
+/// A mesh's triangles, three corner indices each: how many indices it has,
+/// as many written as `capacity` takes.
+export fn fx_physics3d_mesh_triangles(mesh: *const p.Mesh, out: ?[*]u32, capacity: usize) usize {
+    const count = mesh.triangles.len * 3;
+    if (out) |into| {
+        const written = @min(capacity, count);
+        for (0..written) |index| into[index] = mesh.triangles[index / 3][index % 3];
+    }
+    return count;
+}
+
 export fn fx_physics3d_settings_init(out: *Settings) void {
     const s: p.Settings = .{};
     out.* = .{

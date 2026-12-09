@@ -47,6 +47,10 @@ int main(void) {
     CHECK(fx_physics3d_hull_create(corners, 4, &hull) == FX_PHYSICS3D_FLAT_HULL);
     const fx_physics3d_vec3 tetra[] = { { -0.5f, 0, -0.5f }, { 0.5f, 0, -0.5f }, { 0, 0, 0.5f }, { 0, 0.8f, 0 } };
     CHECK(fx_physics3d_hull_create(tetra, 4, &hull) == FX_PHYSICS3D_OK);
+    /* Its four corners and four faces, three indices a triangle; a mesh's own. */
+    CHECK(fx_physics3d_hull_vertices(hull, NULL, 0) == 4 && fx_physics3d_hull_triangles(hull, NULL, 0) == 12);
+    uint32_t read[6] = { 0 };
+    CHECK(fx_physics3d_mesh_triangles(mesh, read, 6) == 6 && read[1] == 2 && read[5] == 2);
 
     fx_physics3d_body floor = body_at(w, FX_PHYSICS3D_STATIC, v3(0, 0, 0), fx_physics3d_mesh_geometry(mesh));
     fx_physics3d_body ball = body_at(w, FX_PHYSICS3D_DYNAMIC, v3(0, 3, 0), fx_physics3d_sphere(0.5f));

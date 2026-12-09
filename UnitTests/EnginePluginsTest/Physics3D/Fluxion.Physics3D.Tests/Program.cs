@@ -79,6 +79,19 @@ static class Program
         using var w = new World();
         Check(Fails(() => new Hull([new(0, 0, 0), new(1, 0, 0), new(0, 0, 1), new(1, 0, 1)])) == PhysicsStatus.FlatHull, "flat hull");
         using var hull = new Hull([new(-0.5f, 0, -0.5f), new(0.5f, 0, -0.5f), new(0, 0, 0.5f), new(0, 0.8f, 0)]);
+        var solid = Geometry.Of(hull);
+        Span<Vector3> corners = stackalloc Vector3[solid.VertexCount];
+        Span<uint> faces = stackalloc uint[solid.IndexCount];
+        solid.CopyVertices(corners);
+        solid.CopyIndices(faces);
+        var outward = true;
+        for (var face = 0; face < faces.Length; face += 3)
+        {
+            Vector3 first = corners[(int)faces[face]], second = corners[(int)faces[face + 1]], third = corners[(int)faces[face + 2]];
+            var middle = (first + second + third) / 3 - new Vector3(0, 0.2f, -0.125f);
+            outward &= Vector3.Dot(Vector3.Cross(second - first, third - first), middle) > 0;
+        }
+        Check(corners.Length == 4 && faces.Length == 12 && outward && Geometry.Box(Vector3.One).IndexCount == 0, "a hull's faces read back, wound outwards");
         Add(w, BodyType.Static, new(0, -0.5f, 0), Geometry.Box(new(20, 0.5f, 20)));
         var rock = Add(w, BodyType.Dynamic, new(-3, 2, 0), Geometry.Of(hull));
         var crate = Add(w, BodyType.Dynamic, new(3, 2, 0), Geometry.Box(new(0.5f)));
