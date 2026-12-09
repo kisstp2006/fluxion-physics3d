@@ -297,6 +297,14 @@ export fn fx_physics3d_world_step(w: *World, dt: f32) Status {
     return .ok;
 }
 
+export fn fx_physics3d_world_gravity(world: *const World) Vec3 {
+    return world.world.settings.gravity;
+}
+
+export fn fx_physics3d_world_set_gravity(world: *World, gravity: Vec3) void {
+    world.world.settings.gravity = gravity;
+}
+
 export fn fx_physics3d_body_def_init(out: *BodyDef) void {
     const d: p.BodyDef = .{};
     out.* = .{
@@ -414,6 +422,45 @@ export fn fx_physics3d_body_wake(w: *World, body: p.BodyId) void {
 
 export fn fx_physics3d_body_update_mass(w: *World, body: p.BodyId) void {
     w.world.updateMass(body);
+}
+
+export fn fx_physics3d_body_set_damping(world: *World, body: p.BodyId, linear: f32, angular: f32) void {
+    const held = live(world, body) orelse return;
+    held.linear_damping = linear;
+    held.angular_damping = angular;
+}
+
+export fn fx_physics3d_body_set_gravity_scale(world: *World, body: p.BodyId, scale: f32) void {
+    const held = live(world, body) orelse return;
+    held.gravity_scale = scale;
+    held.wake();
+}
+
+export fn fx_physics3d_body_set_allow_sleep(world: *World, body: p.BodyId, allow: bool) void {
+    const held = live(world, body) orelse return;
+    held.allow_sleep = allow;
+    held.wake();
+}
+
+export fn fx_physics3d_body_set_lock_rotation(world: *World, body: p.BodyId, lock: bool) void {
+    const held = live(world, body) orelse return;
+    held.lock_rotation = lock;
+    if (lock) held.angular_velocity = .zero;
+    world.world.updateMass(body);
+    held.wake();
+}
+
+export fn fx_physics3d_body_shapes(world: *World, body: p.BodyId, out: [*]p.ShapeId, capacity: usize) usize {
+    const held = live(world, body) orelse return 0;
+    var written: usize = 0;
+    var cursor = held.first_shape;
+    while (written < capacity) {
+        const entry = world.world.shape(cursor) orelse break;
+        out[written] = cursor;
+        written += 1;
+        cursor = entry.next;
+    }
+    return written;
 }
 
 export fn fx_physics3d_collision_exception_add(w: *World, a: p.BodyId, b: p.BodyId) Status {

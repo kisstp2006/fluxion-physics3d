@@ -203,6 +203,7 @@ extern fn usz fx_physics3d_overlap_shape(World w, Geometry* g, Transform xf, Que
 extern fn usz fx_physics3d_penetrations(World w, Geometry* g, Transform xf, QueryFilter* filter, Penetration* out, usz capacity);
 extern fn usz fx_physics3d_overlap_point(World w, Vec3 point, QueryFilter* filter, Shape* out, usz capacity);
 extern fn usz fx_physics3d_overlap_aabb(World w, Aabb box, QueryFilter* filter, Shape* out, usz capacity);
+extern fn usz fx_physics3d_body_shapes(World w, Body body, Shape* out, usz capacity);
 
 // ------------------------------------------------------------------- Shapes
 
@@ -297,6 +298,10 @@ extern fn usz World.touching_count(self) @cname("fx_physics3d_touching_count");
 
 fn void? World.step(self, float dt) => check(fx_physics3d_world_step(self, dt));
 
+<* Which way and how hard bodies fall, in metres a second each second. *>
+extern fn Vec3 World.gravity(self) @cname("fx_physics3d_world_gravity");
+extern fn void World.set_gravity(self, Vec3 gravity) @cname("fx_physics3d_world_set_gravity");
+
 fn Body? World.add_body(self, BodyDef def)
 {
 	Body b;
@@ -328,6 +333,14 @@ extern fn void World.apply_impulse_to_center(self, Body body, Vec3 impulse) @cna
 extern fn void World.apply_angular_impulse(self, Body body, Vec3 impulse) @cname("fx_physics3d_body_apply_angular_impulse");
 extern fn void World.wake(self, Body body) @cname("fx_physics3d_body_wake");
 extern fn void World.update_mass(self, Body body) @cname("fx_physics3d_body_update_mass");
+<* What a body was made with, changed after: each wakes it but the damping. *>
+extern fn void World.set_damping(self, Body body, float linear, float angular) @cname("fx_physics3d_body_set_damping");
+extern fn void World.set_gravity_scale(self, Body body, float scale) @cname("fx_physics3d_body_set_gravity_scale");
+extern fn void World.set_allow_sleep(self, Body body, bool allow) @cname("fx_physics3d_body_set_allow_sleep");
+<* Its mass is worked out again; locked, it stops turning. *>
+extern fn void World.set_lock_rotation(self, Body body, bool lock) @cname("fx_physics3d_body_set_lock_rotation");
+<* Its shapes, the last added first, as many as `out` holds: the number written. *>
+fn usz World.shapes_of(self, Body body, Shape[] out) => fx_physics3d_body_shapes(self, body, out.ptr, out.len);
 
 fn void? World.add_exception(self, Body a, Body b) => check(fx_physics3d_collision_exception_add(self, a, b));
 extern fn void World.remove_exception(self, Body a, Body b) @cname("fx_physics3d_collision_exception_remove");

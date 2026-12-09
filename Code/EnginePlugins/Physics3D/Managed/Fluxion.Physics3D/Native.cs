@@ -46,7 +46,15 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_world_step")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    internal static partial PhysicsStatus WorldStep(void* world, float dt);
+    internal static partial PhysicsStatus WorldStep(void* world, float seconds);
+
+    [LibraryImport(Library, EntryPoint = "fx_physics3d_world_gravity")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial Vector3 WorldGravity(void* world);
+
+    [LibraryImport(Library, EntryPoint = "fx_physics3d_world_set_gravity")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void WorldSetGravity(void* world, Vector3 gravity);
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_body_def_init")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -79,11 +87,11 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_body_set_linear_velocity")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    internal static partial void BodySetLinearVelocity(void* world, Body body, Vector3 v);
+    internal static partial void BodySetLinearVelocity(void* world, Body body, Vector3 velocity);
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_body_set_angular_velocity")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    internal static partial void BodySetAngularVelocity(void* world, Body body, Vector3 w);
+    internal static partial void BodySetAngularVelocity(void* world, Body body, Vector3 velocity);
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_body_apply_force")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -117,13 +125,33 @@ internal static unsafe partial class Native
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial void BodyUpdateMass(void* world, Body body);
 
+    [LibraryImport(Library, EntryPoint = "fx_physics3d_body_set_damping")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void BodySetDamping(void* world, Body body, float linear, float angular);
+
+    [LibraryImport(Library, EntryPoint = "fx_physics3d_body_set_gravity_scale")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void BodySetGravityScale(void* world, Body body, float scale);
+
+    [LibraryImport(Library, EntryPoint = "fx_physics3d_body_set_allow_sleep")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void BodySetAllowSleep(void* world, Body body, [MarshalAs(UnmanagedType.U1)] bool allow);
+
+    [LibraryImport(Library, EntryPoint = "fx_physics3d_body_set_lock_rotation")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void BodySetLockRotation(void* world, Body body, [MarshalAs(UnmanagedType.U1)] bool locked);
+
+    [LibraryImport(Library, EntryPoint = "fx_physics3d_body_shapes")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nuint BodyShapes(void* world, Body body, Shape* output, nuint capacity);
+
     [LibraryImport(Library, EntryPoint = "fx_physics3d_collision_exception_add")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    internal static partial PhysicsStatus ExceptionAdd(void* world, Body a, Body b);
+    internal static partial PhysicsStatus ExceptionAdd(void* world, Body first, Body second);
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_collision_exception_remove")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    internal static partial void ExceptionRemove(void* world, Body a, Body b);
+    internal static partial void ExceptionRemove(void* world, Body first, Body second);
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_shape_def_init")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -148,11 +176,11 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_joint_def_init")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    internal static partial void JointDefInit(JointDef* def, Body a, Body b);
+    internal static partial void JointDefInit(JointDef* def, Body first, Body second);
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_frames_at")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    internal static partial void FramesAt(Transform a, Transform b, Transform at, Transform* frameA, Transform* frameB);
+    internal static partial void FramesAt(Transform first, Transform second, Transform at, Transform* frameA, Transform* frameB);
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_joint_create")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -198,15 +226,15 @@ internal static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "fx_physics3d_cast_shape")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     [return: MarshalAs(UnmanagedType.U1)]
-    internal static partial bool CastShape(void* world, Geometry* g, Transform xf, Vector3 translation, QueryFilter* filter, ShapeHit* output);
+    internal static partial bool CastShape(void* world, Geometry* geometry, Transform placed, Vector3 translation, QueryFilter* filter, ShapeHit* output);
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_overlap_shape")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    internal static partial nuint OverlapShape(void* world, Geometry* g, Transform xf, QueryFilter* filter, Shape* output, nuint capacity);
+    internal static partial nuint OverlapShape(void* world, Geometry* geometry, Transform placed, QueryFilter* filter, Shape* output, nuint capacity);
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_penetrations")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    internal static partial nuint Penetrations(void* world, Geometry* g, Transform xf, QueryFilter* filter, Penetration* output, nuint capacity);
+    internal static partial nuint Penetrations(void* world, Geometry* geometry, Transform placed, QueryFilter* filter, Penetration* output, nuint capacity);
 
     [LibraryImport(Library, EntryPoint = "fx_physics3d_overlap_point")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

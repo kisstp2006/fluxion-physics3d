@@ -167,6 +167,9 @@ FX_PHYSICS3D_API fx_physics3d_status fx_physics3d_world_create(const fx_physics3
                                                                fx_physics3d_world **out);
 FX_PHYSICS3D_API void fx_physics3d_world_destroy(fx_physics3d_world *world);
 FX_PHYSICS3D_API fx_physics3d_status fx_physics3d_world_step(fx_physics3d_world *world, float dt);
+/* Which way and how hard bodies fall, in metres a second each second. */
+FX_PHYSICS3D_API fx_physics3d_vec3 fx_physics3d_world_gravity(const fx_physics3d_world *world);
+FX_PHYSICS3D_API void fx_physics3d_world_set_gravity(fx_physics3d_world *world, fx_physics3d_vec3 gravity);
 
 /* ---- Bodies -------------------------------------------------------------- */
 
@@ -234,6 +237,15 @@ FX_PHYSICS3D_API void fx_physics3d_body_apply_angular_impulse(fx_physics3d_world
 FX_PHYSICS3D_API void fx_physics3d_body_wake(fx_physics3d_world *world, fx_physics3d_body body);
 /* Mass, centre and inertia worked out again from its shapes' densities. */
 FX_PHYSICS3D_API void fx_physics3d_body_update_mass(fx_physics3d_world *world, fx_physics3d_body body);
+/* What a body was made with, changed after: each wakes it but the damping. */
+FX_PHYSICS3D_API void fx_physics3d_body_set_damping(fx_physics3d_world *world, fx_physics3d_body body, float linear, float angular);
+FX_PHYSICS3D_API void fx_physics3d_body_set_gravity_scale(fx_physics3d_world *world, fx_physics3d_body body, float scale);
+FX_PHYSICS3D_API void fx_physics3d_body_set_allow_sleep(fx_physics3d_world *world, fx_physics3d_body body, bool allow);
+/* Its mass is worked out again; locked, it stops turning. */
+FX_PHYSICS3D_API void fx_physics3d_body_set_lock_rotation(fx_physics3d_world *world, fx_physics3d_body body, bool lock);
+/* Its shapes, the last added first, as many as out holds: the number written. */
+FX_PHYSICS3D_API size_t fx_physics3d_body_shapes(fx_physics3d_world *world, fx_physics3d_body body, fx_physics3d_shape *out,
+                                                 size_t capacity);
 
 /* Two bodies that never collide, whatever their filters. */
 FX_PHYSICS3D_API fx_physics3d_status fx_physics3d_collision_exception_add(fx_physics3d_world *world, fx_physics3d_body a,

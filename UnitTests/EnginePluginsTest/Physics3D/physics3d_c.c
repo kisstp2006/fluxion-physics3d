@@ -137,6 +137,19 @@ int main(void) {
     CHECK(fx_physics3d_overlap_aabb(w, box, NULL, found, 8) == 6);
     CHECK(fx_physics3d_overlap_aabb(w, box, NULL, found, 2) == 2);
 
+    /* What a body was made with, changed after, and its shapes listed. */
+    fx_physics3d_world_set_gravity(w, v3(0, -1, 0));
+    CHECK(fx_physics3d_world_gravity(w).y == -1);
+    fx_physics3d_shape listed[4];
+    CHECK(fx_physics3d_body_shapes(w, crate, listed, 4) == 1 && fx_physics3d_shape_get(w, listed[0], NULL, &owner, NULL) && owner == crate);
+    CHECK(fx_physics3d_body_shapes(w, crate, listed, 0) == 0);
+    fx_physics3d_body_set_gravity_scale(w, crate, 0);
+    fx_physics3d_body_set_damping(w, crate, 0.5f, 0.5f);
+    fx_physics3d_body_set_allow_sleep(w, crate, false);
+    fx_physics3d_body_set_angular_velocity(w, crate, v3(0, 2, 0));
+    fx_physics3d_body_set_lock_rotation(w, crate, true);
+    CHECK(fx_physics3d_body_get(w, crate, &s) && s.angular_velocity.y == 0 && s.awake);
+
     /* What is destroyed is gone, and its handle names nothing. */
     fx_physics3d_body_destroy(w, rock);
     CHECK(!fx_physics3d_body_get(w, rock, &s) && fx_physics3d_body_count(w) == 5);

@@ -110,11 +110,46 @@ static class Program
         Check(w.JointCount == 0 && w.BodyCount == 4 && !w.TryGet(rock, out _), "destroyed");
     }
 
+    static void ChangedAfter()
+    {
+        using var world = new World();
+        Check(world.Gravity.Y < -9.8f, "the default gravity");
+        world.Gravity = new(0, -1, 0);
+        Check(world.Gravity == new Vector3(0, -1, 0), "gravity changed");
+        var floating = world.CreateBody(BodyDef.Of(BodyType.Dynamic, new(0, 5, 0)));
+        var first = world.AddShape(floating, Geometry.Sphere(0.5f));
+        var second = world.AddShape(floating, ShapeDef.Of(Geometry.Box(new(0.25f))) with { Offset = Transform.At(new(1, 0, 0)) });
+        Span<Shape> shapes = stackalloc Shape[4];
+        var listed = world.ShapesOf(floating, shapes);
+        Check(listed.Length == 2 && listed[0] == second && listed[1] == first, "a body's shapes, the last first");
+        Check(world.ShapesOf(floating, shapes[..1]).Length == 1 && world.ShapesOf(default, shapes).Length == 0, "as many as there is room for, and none of none");
+
+        world.SetGravityScale(floating, 0);
+        for (var step = 0; step < 30; step++) world.Step(Dt);
+        Check(world.Get(floating).Transform.Position.Y == 5, "gravity scale nought floats");
+
+        world.SetDamping(floating, 0, 2);
+        world.SetAngularVelocity(floating, new(0, 3, 0));
+        world.Step(Dt);
+        Check(world.Get(floating).AngularVelocity.Y is > 0 and < 3, "angular damping slows the spin");
+        world.SetLockRotation(floating, true);
+        Check(world.Get(floating).AngularVelocity == Vector3.Zero, "locked, it stops turning");
+        world.ApplyAngularImpulse(floating, new(0, 5, 0));
+        world.Step(Dt);
+        Check(world.Get(floating).AngularVelocity == Vector3.Zero, "and is not turned again");
+
+        world.SetAllowSleep(floating, false);
+        world.SetLinearVelocity(floating, Vector3.Zero);
+        for (var step = 0; step < 240; step++) world.Step(Dt);
+        Check(world.Get(floating).Awake, "a body not allowed to sleep stays awake");
+    }
+
     static int Main()
     {
         Layouts();
         BallOnAMesh();
         HullHingeAndQueries();
+        ChangedAfter();
         Console.WriteLine($"Fluxion.Physics3D: all {checks} checks passed");
         return 0;
     }

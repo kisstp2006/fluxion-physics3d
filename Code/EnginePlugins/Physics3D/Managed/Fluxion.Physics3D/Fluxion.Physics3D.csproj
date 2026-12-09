@@ -6,7 +6,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <PackageId>Fluxion.Physics3D</PackageId>
-    <Version>0.2.2</Version>
+    <Version>0.3.0</Version>
     <Description>C# layer over Fluxion Physics 3D, the Zig library through its C API: rigid bodies in space - balls, boxes, capsules, cylinders, hulls and meshes - ball and hinge joints, queries and contact events.</Description>
     <!-- Where the shared library is: `zig build native` puts it in zig-out/bin (Windows) or zig-out/lib. -->
     <FluxionPhysics3DNativeDir Condition="'$(FluxionPhysics3DNativeDir)' == '' and '$(OS)' == 'Windows_NT'">$(MSBuildThisFileDirectory)../../../../../zig-out/bin</FluxionPhysics3DNativeDir>

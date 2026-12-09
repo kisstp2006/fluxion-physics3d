@@ -111,7 +111,7 @@ public sealed unsafe class Hull : IDisposable
     public Hull(ReadOnlySpan<Vector3> points)
     {
         void* core;
-        fixed (Vector3* p = points) PhysicsException.Check(Native.HullCreate(p, (nuint)points.Length, &core));
+        fixed (Vector3* given = points) PhysicsException.Check(Native.HullCreate(given, (nuint)points.Length, &core));
         _core = core;
     }
 
@@ -132,9 +132,9 @@ public sealed unsafe class Mesh : IDisposable
     public Mesh(ReadOnlySpan<Vector3> vertices, ReadOnlySpan<uint> indices)
     {
         void* core;
-        fixed (Vector3* v = vertices)
-        fixed (uint* i = indices)
-            PhysicsException.Check(Native.MeshCreate(v, (nuint)vertices.Length, i, (nuint)indices.Length, &core));
+        fixed (Vector3* corners = vertices)
+        fixed (uint* triangles = indices)
+            PhysicsException.Check(Native.MeshCreate(corners, (nuint)vertices.Length, triangles, (nuint)indices.Length, &core));
         _core = core;
     }
 
@@ -184,9 +184,9 @@ public struct Settings
     {
         get
         {
-            Settings s;
-            Native.SettingsInit(&s);
-            return s;
+            Settings made;
+            Native.SettingsInit(&made);
+            return made;
         }
     }
 }
@@ -218,9 +218,9 @@ public struct BodyDef
     {
         get
         {
-            BodyDef d;
-            Native.BodyDefInit(&d);
-            return d;
+            BodyDef made;
+            Native.BodyDefInit(&made);
+            return made;
         }
     }
 
@@ -270,9 +270,9 @@ public struct ShapeDef
     /// <summary>Unmoved on its body, friction 0.6, density 1, layer 1, every mask bit.</summary>
     public static unsafe ShapeDef Of(Geometry geometry)
     {
-        ShapeDef d;
-        Native.ShapeDefInit(&d, geometry);
-        return d;
+        ShapeDef made;
+        Native.ShapeDefInit(&made, geometry);
+        return made;
     }
 }
 
@@ -305,20 +305,20 @@ public struct JointDef
     public Range Twist;
 
     /// <summary>A free ball at both bodies' origins.</summary>
-    public static unsafe JointDef Of(Body a, Body b)
+    public static unsafe JointDef Of(Body first, Body second)
     {
-        JointDef d;
-        Native.JointDefInit(&d, a, b);
-        return d;
+        JointDef made;
+        Native.JointDefInit(&made, first, second);
+        return made;
     }
 
     /// <summary>The two frames of a joint placed at <paramref name="at"/> in the world, on bodies placed at
-    /// <paramref name="a"/> and <paramref name="b"/>: the pose they are in now its rest.</summary>
-    public static unsafe (Transform A, Transform B) FramesAt(Transform a, Transform b, Transform at)
+    /// <paramref name="first"/> and <paramref name="second"/>: the pose they are in now its rest.</summary>
+    public static unsafe (Transform A, Transform B) FramesAt(Transform first, Transform second, Transform at)
     {
-        Transform fa, fb;
-        Native.FramesAt(a, b, at, &fa, &fb);
-        return (fa, fb);
+        Transform frameA, frameB;
+        Native.FramesAt(first, second, at, &frameA, &frameB);
+        return (frameA, frameB);
     }
 }
 
@@ -344,9 +344,9 @@ public struct QueryFilter
     {
         get
         {
-            QueryFilter f;
-            Native.QueryFilterInit(&f);
-            return f;
+            QueryFilter made;
+            Native.QueryFilterInit(&made);
+            return made;
         }
     }
 }

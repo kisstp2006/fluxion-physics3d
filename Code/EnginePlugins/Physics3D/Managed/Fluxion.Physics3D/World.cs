@@ -15,9 +15,9 @@ public sealed unsafe class World : IDisposable
     public World(Settings? settings = null)
     {
         if (Native.AbiVersionOf() != Native.AbiVersion) throw new InvalidOperationException("fluxion_physics3d ABI mismatch");
-        var s = settings ?? Settings.Default;
+        var chosen = settings ?? Settings.Default;
         void* core;
-        PhysicsException.Check(Native.WorldCreate(&s, &core));
+        PhysicsException.Check(Native.WorldCreate(&chosen, &core));
         _core = core;
     }
 
@@ -30,8 +30,15 @@ public sealed unsafe class World : IDisposable
         _core = null;
     }
 
-    /// <summary>One step of <paramref name="dt"/> seconds.</summary>
-    public void Step(float dt) => PhysicsException.Check(Native.WorldStep(Core, dt));
+    /// <summary>One step of <paramref name="seconds"/>.</summary>
+    public void Step(float seconds) => PhysicsException.Check(Native.WorldStep(Core, seconds));
+
+    /// <summary>Which way and how hard bodies fall, in metres a second each second.</summary>
+    public Vector3 Gravity
+    {
+        get => Native.WorldGravity(Core);
+        set => Native.WorldSetGravity(Core, value);
+    }
 
     public int BodyCount => (int)Native.BodyCount(Core);
     public int ShapeCount => (int)Native.ShapeCount(Core);
@@ -45,9 +52,9 @@ public sealed unsafe class World : IDisposable
 
     public Body CreateBody(in BodyDef def)
     {
-        Body b;
-        fixed (BodyDef* d = &def) PhysicsException.Check(Native.BodyCreate(Core, d, &b));
-        return b;
+        Body made;
+        fixed (BodyDef* definition = &def) PhysicsException.Check(Native.BodyCreate(Core, definition, &made));
+        return made;
     }
 
     /// <summary>Its shapes and joints go with it.</summary>
@@ -56,25 +63,25 @@ public sealed unsafe class World : IDisposable
     /// <summary>The body as it is now; false when the handle is stale.</summary>
     public bool TryGet(Body body, out BodyState state)
     {
-        fixed (BodyState* s = &state) return Native.BodyGet(Core, body, s);
+        fixed (BodyState* written = &state) return Native.BodyGet(Core, body, written);
     }
 
-    public BodyState Get(Body body) => TryGet(body, out var s) ? s : throw new PhysicsException(PhysicsStatus.NoSuchBody);
+    public BodyState Get(Body body) => TryGet(body, out var state) ? state : throw new PhysicsException(PhysicsStatus.NoSuchBody);
 
     /// <summary>Every body's transform at once, for copying them out after a step; a stale handle's is left as
     /// it was. The number alive.</summary>
     public int Transforms(ReadOnlySpan<Body> bodies, Span<Transform> output)
     {
         if (output.Length < bodies.Length) throw new ArgumentException("shorter than the bodies", nameof(output));
-        fixed (Body* b = bodies)
-        fixed (Transform* t = output)
-            return (int)Native.BodyTransforms(Core, b, (nuint)bodies.Length, t);
+        fixed (Body* asked = bodies)
+        fixed (Transform* written = output)
+            return (int)Native.BodyTransforms(Core, asked, (nuint)bodies.Length, written);
     }
 
     /// <summary>Moved there at once: it wakes, and what it overlaps is pushed out next step.</summary>
     public void SetTransform(Body body, Vector3 position, Quaternion rotation) => Native.BodySetTransform(Core, body, position, rotation);
-    public void SetLinearVelocity(Body body, Vector3 v) => Native.BodySetLinearVelocity(Core, body, v);
-    public void SetAngularVelocity(Body body, Vector3 w) => Native.BodySetAngularVelocity(Core, body, w);
+    public void SetLinearVelocity(Body body, Vector3 velocity) => Native.BodySetLinearVelocity(Core, body, velocity);
+    public void SetAngularVelocity(Body body, Vector3 velocity) => Native.BodySetAngularVelocity(Core, body, velocity);
     /// <summary>For the next step, at a point in the world.</summary>
     public void ApplyForce(Body body, Vector3 force, Vector3 point) => Native.BodyApplyForce(Core, body, force, point);
     public void ApplyForce(Body body, Vector3 force) => Native.BodyApplyForceToCenter(Core, body, force);
@@ -87,18 +94,32 @@ public sealed unsafe class World : IDisposable
     /// <summary>Mass, centre and inertia worked out again from its shapes' densities.</summary>
     public void UpdateMass(Body body) => Native.BodyUpdateMass(Core, body);
 
+    /// <summary>How much of its speed and its spin it loses a second.</summary>
+    public void SetDamping(Body body, float linear, float angular) => Native.BodySetDamping(Core, body, linear, angular);
+    /// <summary>Nought floats, minus one rises; it wakes.</summary>
+    public void SetGravityScale(Body body, float scale) => Native.BodySetGravityScale(Core, body, scale);
+    public void SetAllowSleep(Body body, bool allow) => Native.BodySetAllowSleep(Core, body, allow);
+    /// <summary>Locked, it moves but never turns; its mass is worked out again.</summary>
+    public void SetLockRotation(Body body, bool locked) => Native.BodySetLockRotation(Core, body, locked);
+
+    /// <summary>Its shapes, the last added first, as many as <paramref name="found"/> holds.</summary>
+    public Span<Shape> ShapesOf(Body body, Span<Shape> found)
+    {
+        fixed (Shape* written = found) return found[..(int)Native.BodyShapes(Core, body, written, (nuint)found.Length)];
+    }
+
     /// <summary>Two bodies that never collide, whatever their filters.</summary>
-    public void AddException(Body a, Body b) => PhysicsException.Check(Native.ExceptionAdd(Core, a, b));
-    public void RemoveException(Body a, Body b) => Native.ExceptionRemove(Core, a, b);
+    public void AddException(Body first, Body second) => PhysicsException.Check(Native.ExceptionAdd(Core, first, second));
+    public void RemoveException(Body first, Body second) => Native.ExceptionRemove(Core, first, second);
 
     // ---- Shapes ---------------------------------------------------------------------------------
 
     /// <summary>The body's mass is worked out again.</summary>
     public Shape AddShape(Body body, in ShapeDef def)
     {
-        Shape s;
-        fixed (ShapeDef* d = &def) PhysicsException.Check(Native.ShapeAdd(Core, body, d, &s));
-        return s;
+        Shape made;
+        fixed (ShapeDef* definition = &def) PhysicsException.Check(Native.ShapeAdd(Core, body, definition, &made));
+        return made;
     }
 
     public Shape AddShape(Body body, Geometry geometry) => AddShape(body, ShapeDef.Of(geometry));
@@ -108,19 +129,19 @@ public sealed unsafe class World : IDisposable
     /// <summary>What a shape was made from, its body and where it is in the world; false when it is gone.</summary>
     public bool TryGet(Shape shape, out ShapeDef def, out Body body, out Transform placed)
     {
-        fixed (ShapeDef* d = &def)
-        fixed (Body* b = &body)
-        fixed (Transform* t = &placed)
-            return Native.ShapeGet(Core, shape, d, b, t);
+        fixed (ShapeDef* definition = &def)
+        fixed (Body* owner = &body)
+        fixed (Transform* where = &placed)
+            return Native.ShapeGet(Core, shape, definition, owner, where);
     }
 
     // ---- Joints ---------------------------------------------------------------------------------
 
     public Joint CreateJoint(in JointDef def)
     {
-        Joint j;
-        fixed (JointDef* d = &def) PhysicsException.Check(Native.JointCreate(Core, d, &j));
-        return j;
+        Joint made;
+        fixed (JointDef* definition = &def) PhysicsException.Check(Native.JointCreate(Core, definition, &made));
+        return made;
     }
 
     public void DestroyJoint(Joint joint) => Native.JointDestroy(Core, joint);
@@ -132,9 +153,9 @@ public sealed unsafe class World : IDisposable
     {
         get
         {
-            nuint n;
-            var e = Native.BeginEvents(Core, &n);
-            return new(e, (int)n);
+            nuint count;
+            var events = Native.BeginEvents(Core, &count);
+            return new(events, (int)count);
         }
     }
 
@@ -142,56 +163,56 @@ public sealed unsafe class World : IDisposable
     {
         get
         {
-            nuint n;
-            var e = Native.EndEvents(Core, &n);
-            return new(e, (int)n);
+            nuint count;
+            var events = Native.EndEvents(Core, &count);
+            return new(events, (int)count);
         }
     }
 
     /// <summary>The first shape along origin + t * translation, t in [0, 1].</summary>
     public bool CastRay(Vector3 origin, Vector3 translation, out RayHit hit, QueryFilter? filter = null)
     {
-        var f = filter ?? QueryFilter.Default;
-        fixed (RayHit* h = &hit) return Native.CastRay(Core, origin, translation, &f, h);
+        var chosen = filter ?? QueryFilter.Default;
+        fixed (RayHit* written = &hit) return Native.CastRay(Core, origin, translation, &chosen, written);
     }
 
     /// <summary>Every shape along it, nearest first, as many as <paramref name="found"/> holds.</summary>
     public Span<RayHit> CastRayAll(Vector3 origin, Vector3 translation, Span<RayHit> found, QueryFilter? filter = null)
     {
-        var f = filter ?? QueryFilter.Default;
-        fixed (RayHit* h = found) return found[..(int)Native.CastRayAll(Core, origin, translation, &f, h, (nuint)found.Length)];
+        var chosen = filter ?? QueryFilter.Default;
+        fixed (RayHit* written = found) return found[..(int)Native.CastRayAll(Core, origin, translation, &chosen, written, (nuint)found.Length)];
     }
 
-    /// <summary>Where <paramref name="g"/> at <paramref name="xf"/>, carried along <paramref name="translation"/>,
-    /// first touches a shape.</summary>
-    public bool CastShape(Geometry g, Transform xf, Vector3 translation, out ShapeHit hit, QueryFilter? filter = null)
+    /// <summary>Where <paramref name="geometry"/> at <paramref name="placed"/>, carried along
+    /// <paramref name="translation"/>, first touches a shape.</summary>
+    public bool CastShape(Geometry geometry, Transform placed, Vector3 translation, out ShapeHit hit, QueryFilter? filter = null)
     {
-        var f = filter ?? QueryFilter.Default;
-        fixed (ShapeHit* h = &hit) return Native.CastShape(Core, &g, xf, translation, &f, h);
+        var chosen = filter ?? QueryFilter.Default;
+        fixed (ShapeHit* written = &hit) return Native.CastShape(Core, &geometry, placed, translation, &chosen, written);
     }
 
-    public Span<Shape> OverlapShape(Geometry g, Transform xf, Span<Shape> found, QueryFilter? filter = null)
+    public Span<Shape> OverlapShape(Geometry geometry, Transform placed, Span<Shape> found, QueryFilter? filter = null)
     {
-        var f = filter ?? QueryFilter.Default;
-        fixed (Shape* s = found) return found[..(int)Native.OverlapShape(Core, &g, xf, &f, s, (nuint)found.Length)];
+        var chosen = filter ?? QueryFilter.Default;
+        fixed (Shape* written = found) return found[..(int)Native.OverlapShape(Core, &geometry, placed, &chosen, written, (nuint)found.Length)];
     }
 
-    /// <summary>How deep <paramref name="g"/> is in each solid it overlaps, and the way out.</summary>
-    public Span<Penetration> Penetrations(Geometry g, Transform xf, Span<Penetration> found, QueryFilter? filter = null)
+    /// <summary>How deep <paramref name="geometry"/> is in each solid it overlaps, and the way out.</summary>
+    public Span<Penetration> Penetrations(Geometry geometry, Transform placed, Span<Penetration> found, QueryFilter? filter = null)
     {
-        var f = filter ?? QueryFilter.Default;
-        fixed (Penetration* p = found) return found[..(int)Native.Penetrations(Core, &g, xf, &f, p, (nuint)found.Length)];
+        var chosen = filter ?? QueryFilter.Default;
+        fixed (Penetration* written = found) return found[..(int)Native.Penetrations(Core, &geometry, placed, &chosen, written, (nuint)found.Length)];
     }
 
     public Span<Shape> OverlapPoint(Vector3 point, Span<Shape> found, QueryFilter? filter = null)
     {
-        var f = filter ?? QueryFilter.Default;
-        fixed (Shape* s = found) return found[..(int)Native.OverlapPoint(Core, point, &f, s, (nuint)found.Length)];
+        var chosen = filter ?? QueryFilter.Default;
+        fixed (Shape* written = found) return found[..(int)Native.OverlapPoint(Core, point, &chosen, written, (nuint)found.Length)];
     }
 
     public Span<Shape> OverlapAabb(Aabb box, Span<Shape> found, QueryFilter? filter = null)
     {
-        var f = filter ?? QueryFilter.Default;
-        fixed (Shape* s = found) return found[..(int)Native.OverlapAabb(Core, box, &f, s, (nuint)found.Length)];
+        var chosen = filter ?? QueryFilter.Default;
+        fixed (Shape* written = found) return found[..(int)Native.OverlapAabb(Core, box, &chosen, written, (nuint)found.Length)];
     }
 }
