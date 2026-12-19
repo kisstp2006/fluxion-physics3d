@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A contact as the solver sees it: two bodies, a normal, and for each
 //! point the numbers that turn a relative velocity into an impulse.

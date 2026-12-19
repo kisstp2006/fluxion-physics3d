@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A mesh of triangles to collide with: the level, a terrain, a room - what
 //! never moves. Its triangles are kept in a tree of their own, so a body

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Space, timed: a step at a hundred, a thousand and ten thousand bodies;
 //! the broad phase and the narrow phase of the same heaps on their own;

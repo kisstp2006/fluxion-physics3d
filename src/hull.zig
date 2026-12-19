@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Convex solids made of flat faces: a hull built from any points, and the
 //! box and the triangle seen the same way. What `collide` asks of a solid

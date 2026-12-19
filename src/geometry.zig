@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Places, turns and boxes in three dimensions, and the few matrix sums the
 //! rest needs.

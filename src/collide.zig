@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Where two solids touch, and how deep: a normal and up to four points,
 //! each with how far apart the two surfaces are there - negative where they

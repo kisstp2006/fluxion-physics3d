@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* Fluxion Physics 3D, from C: rigid bodies in space - balls, boxes,
  * capsules, cylinders, hulls and meshes - with ball and hinge joints, queries
  * and contact events. The library is the Zig one (src/), exported through

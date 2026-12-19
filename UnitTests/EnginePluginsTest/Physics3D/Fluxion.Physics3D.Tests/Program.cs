@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // The C# layer against the library's C API: layouts, a ball on a mesh floor,
 // a hull, a hinge, events and queries. Run with `zig build test-managed`.
 using System.Numerics;

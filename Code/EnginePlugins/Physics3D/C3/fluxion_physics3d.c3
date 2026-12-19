@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 <*
  Fluxion Physics 3D for C3: rigid bodies in space, through the Zig library's
  C API (../fluxion_physics3d.h). Link the static library (`zig build native`

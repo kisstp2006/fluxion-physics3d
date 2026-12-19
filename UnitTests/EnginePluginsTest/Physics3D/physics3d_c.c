@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* The header from C: a ball dropped on a floor, a hull, a mesh and a hinge,
  * the events, and every query. */
 #include <math.h>

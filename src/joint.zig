@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Joints: two bodies held to each other at a point, turning only as far as
 //! the joint lets them.

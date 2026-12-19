@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A tree of boxes, for finding what overlaps a box or a ray without
 //! looking at everything: the world keeps one for what never moves and one

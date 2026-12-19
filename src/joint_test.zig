@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Whole worlds held together by joints, stepped: pendulums that keep their
 //! length, limits that hold, a ragdoll's chain falling onto a floor.

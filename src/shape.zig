@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What a body collides with: a ball, a box, a capsule, a cylinder, a
 //! convex hull or a mesh of triangles, placed on the body, with what it is

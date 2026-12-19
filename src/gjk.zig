@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! How far apart two convex solids are, and where they are nearest: the
 //! Gilbert-Johnson-Keerthi distance algorithm.

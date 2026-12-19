@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // The C3 module against the library's C API: layouts, a ball on a mesh
 // floor, a hull, a hinge, events and queries. Run with
 // `zig build test-c3 -Dc3c=<path to c3c>`.

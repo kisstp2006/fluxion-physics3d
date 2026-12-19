@@ -154,4 +154,4 @@ and builds the library for `wasm32-freestanding` too.
 
 ## Licence
 
-BSD-2-Clause. See `LICENSE`.
+MIT OR Apache-2.0, at your option. See `LICENSE-MIT` and `LICENSE-APACHE`.

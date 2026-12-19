@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The C API of fluxion_physics3d.h: the Zig library, exported. Each type
 //! the header declares is mirrored here as an extern struct and turned into

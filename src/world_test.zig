@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Whole worlds, stepped: things falling, resting, stacking, rolling,
 //! sleeping, and asked about.
