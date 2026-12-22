@@ -41,6 +41,16 @@ pub const Face = struct {
     count: u16,
 };
 
+/// What a solid's corners lie on, where that says how far it reaches along a
+/// direction without going through them all.
+pub const Outline = union(enum) {
+    corners,
+    /// A box about its origin, by its half size.
+    box: Vec3,
+    /// The prism `CylinderPoly` is.
+    cylinder: struct { half_height: f32, radius: f32 },
+};
+
 /// A solid with corners, as `collide` sees it.
 pub const Poly = struct {
     vertices: []const Vec3,
@@ -54,6 +64,29 @@ pub const Poly = struct {
     /// pairs of edges can be nearest, so two hulls need not try every pair.
     /// Empty where `edges` stands for every edge running its way.
     edge_faces: []const [2]u16 = &.{},
+    outline: Outline = .corners,
+
+    /// How far it reaches from its origin along `d`: `d` times the corner
+    /// furthest that way.
+    pub inline fn extent(self: Poly, d: Vec3) f32 {
+        switch (self.outline) {
+            .box => |half| return @abs(d.x) * half.x + @abs(d.y) * half.y + @abs(d.z) * half.z,
+            .cylinder => |c| return @abs(d.y) * c.half_height + CylinderPoly.roundExtent(@abs(d.x), @abs(d.z)) * c.radius,
+            .corners => {
+                var most = self.vertices[0].dot(d);
+                for (self.vertices[1..]) |v| most = @max(most, v.dot(d));
+                return most;
+            },
+        }
+    }
+
+    /// The middle of its corners.
+    pub fn center(self: Poly) Vec3 {
+        if (self.outline != .corners) return .zero;
+        var sum: Vec3 = .zero;
+        for (self.vertices) |v| sum = sum.add(v);
+        return sum.scale(1 / @as(f32, @floatFromInt(self.vertices.len)));
+    }
 
     /// The corner furthest along `d`.
     pub fn support(self: Poly, d: Vec3) u16 {
@@ -468,7 +501,7 @@ pub const BoxPoly = struct {
     }
 
     pub fn poly(self: *const BoxPoly) Poly {
-        return .{ .vertices = &self.vertices, .faces = &self.faces, .face_vertices = &box_face_vertices, .edges = &box_edges };
+        return .{ .vertices = &self.vertices, .faces = &self.faces, .face_vertices = &box_face_vertices, .edges = &box_edges, .outline = .{ .box = self.vertices[7] } };
     }
 };
 
@@ -480,6 +513,36 @@ pub const cylinder_sides = 16;
 pub const CylinderPoly = struct {
     vertices: [2 * cylinder_sides]Vec3,
     faces: [cylinder_sides + 2]Face,
+    half_height: f32,
+    radius: f32,
+
+    /// The angle from one corner to the next.
+    const step = 2 * std.math.pi / @as(comptime_float, cylinder_sides);
+
+    /// Which way each corner is from the axis, and each side faces, for a
+    /// radius of one: `x` and `z`.
+    const corner_ways = ways(0);
+    const side_ways = ways(step / 2.0);
+
+    fn ways(comptime first: comptime_float) [cylinder_sides][2]f32 {
+        @setEvalBranchQuota(10_000);
+        var out: [cylinder_sides][2]f32 = undefined;
+        for (&out, 0..) |*way, i| {
+            const angle = first + step * @as(comptime_float, i);
+            way.* = .{ @cos(angle), @sin(angle) };
+        }
+        return out;
+    }
+
+    /// How far the round of radius one reaches along a direction, by its
+    /// size along `x` and `z`. The corners are the same seen from every
+    /// eighth of a turn, so three of them stand for all.
+    inline fn roundExtent(x: f32, z: f32) f32 {
+        comptime std.debug.assert(cylinder_sides == 16);
+        const long = @max(x, z);
+        const short = @min(x, z);
+        return @max(long, @max(long * corner_ways[1][0] + short * corner_ways[1][1], long * corner_ways[2][0] + short * corner_ways[2][1]));
+    }
 
     const face_vertices: [cylinder_sides * 6]u16 = blk: {
         var out: [cylinder_sides * 6]u16 = undefined;
@@ -509,17 +572,11 @@ pub const CylinderPoly = struct {
     };
 
     pub fn init(half_height: f32, radius: f32) CylinderPoly {
-        var out: CylinderPoly = .{ .vertices = undefined, .faces = undefined };
-        const step = 2 * std.math.pi / @as(f32, cylinder_sides);
-        for (0..cylinder_sides) |i| {
-            const angle = step * @as(f32, @floatFromInt(i));
-            const x = radius * @cos(angle);
-            const z = radius * @sin(angle);
-            out.vertices[i] = .init(x, -half_height, z);
-            out.vertices[cylinder_sides + i] = .init(x, half_height, z);
-            const middle = angle + step / 2;
-            const n = Vec3.init(@cos(middle), 0, @sin(middle));
-            out.faces[i] = .{ .normal = n, .distance = radius * @cos(step / 2), .first = @intCast(i * 4), .count = 4 };
+        var out: CylinderPoly = .{ .vertices = undefined, .faces = undefined, .half_height = half_height, .radius = radius };
+        for (corner_ways, side_ways, 0..) |corner, side, i| {
+            out.vertices[i] = .init(radius * corner[0], -half_height, radius * corner[1]);
+            out.vertices[cylinder_sides + i] = .init(radius * corner[0], half_height, radius * corner[1]);
+            out.faces[i] = .{ .normal = .init(side[0], 0, side[1]), .distance = radius * @cos(step / 2.0), .first = @intCast(i * 4), .count = 4 };
         }
         out.faces[cylinder_sides] = .{ .normal = .init(0, -1, 0), .distance = half_height, .first = cylinder_sides * 4, .count = cylinder_sides };
         out.faces[cylinder_sides + 1] = .{ .normal = .init(0, 1, 0), .distance = half_height, .first = cylinder_sides * 5, .count = cylinder_sides };
@@ -527,7 +584,7 @@ pub const CylinderPoly = struct {
     }
 
     pub fn poly(self: *const CylinderPoly) Poly {
-        return .{ .vertices = &self.vertices, .faces = &self.faces, .face_vertices = &face_vertices, .edges = &edges };
+        return .{ .vertices = &self.vertices, .faces = &self.faces, .face_vertices = &face_vertices, .edges = &edges, .outline = .{ .cylinder = .{ .half_height = self.half_height, .radius = self.radius } } };
     }
 };
 
@@ -618,6 +675,16 @@ test "a cylinder's prism has its faces wound out of it and its corners on its ro
     const mass = massOf(p);
     // A little less than the cylinder round it.
     try testing.expect(mass.volume < 4 * std.math.pi and mass.volume > 0.97 * 4 * std.math.pi);
+}
+
+test "a box and a cylinder reach as far as their furthest corner, whichever way" {
+    const box = BoxPoly.init(.init(1, 2, 3));
+    const cylinder = CylinderPoly.init(2, 0.7);
+    var random = std.Random.DefaultPrng.init(3);
+    for (0..10_000) |_| {
+        const d = Vec3.init(random.random().floatNorm(f32), random.random().floatNorm(f32), random.random().floatNorm(f32)).norm();
+        for ([_]Poly{ box.poly(), cylinder.poly() }) |p| try testing.expectApproxEqAbs(p.vertices[p.support(d)].dot(d), p.extent(d), 1e-5);
+    }
 }
 
 test "points all in one plane make no solid, and a hull of a sphere's points holds them all" {

@@ -120,9 +120,12 @@ pub const Placed = struct {
     }
 
     fn center(self: Placed) Vec3 {
-        var sum: Vec3 = .zero;
-        for (self.poly.vertices) |v| sum = sum.add(v);
-        return self.xf.apply(sum.scale(1 / @as(f32, @floatFromInt(self.poly.vertices.len))));
+        return self.xf.apply(self.poly.center());
+    }
+
+    /// How far along `d` it reaches, in the world: `d` times `support`.
+    fn furthest(self: Placed, d: Vec3) f32 {
+        return d.dot(self.xf.position) + self.poly.extent(self.xf.unturn(d));
     }
 
     fn proxy(self: Placed) gjk.Proxy {
@@ -376,7 +379,6 @@ fn roundInside(r: Round, p: Placed, margin: f32) Manifold {
         }
     }
     var edge_axis: ?Vec3 = null;
-    var edge_support: Vec3 = .zero;
     var edge_dir: Vec3 = .zero;
     if (r.count == 2) {
         const u = core[1].sub(core[0]);
@@ -386,13 +388,11 @@ fn roundInside(r: Round, p: Placed, margin: f32) Manifold {
             const dir = p.vertex(e[1]).sub(p.vertex(e[0]));
             var axis = dir.cross(u).tryNorm() orelse continue;
             if (axis.dot(middle.sub(center)) < 0) axis = axis.neg();
-            const far = p.support(axis);
-            const sep = @min(axis.dot(core[0]), axis.dot(core[1])) - axis.dot(far);
+            const sep = @min(axis.dot(core[0]), axis.dot(core[1])) - p.furthest(axis);
             // Faces win ties: their points are steadier.
             if (sep > best_sep + 1e-4) {
                 best_sep = sep;
                 edge_axis = axis;
-                edge_support = far;
                 edge_dir = dir;
             }
         }
@@ -401,6 +401,7 @@ fn roundInside(r: Round, p: Placed, margin: f32) Manifold {
 
     if (edge_axis) |axis| {
         const reach = p.reach();
+        const edge_support = p.support(axis);
         const unit = edge_dir.norm();
         const st = geometry.closestSegmentSegment(core[0], core[1], edge_support.mulAdd(unit, -reach), edge_support.mulAdd(unit, reach));
         const on_core = core[0].lerp(core[1], st[0]);
@@ -426,72 +427,108 @@ fn roundInside(r: Round, p: Placed, margin: f32) Manifold {
 // Two solids with corners
 // -------------------------------------------------------------------------
 
+/// Where one solid is and how it is turned, seen from another's frame.
+const Seen = struct {
+    /// Its axes and its origin.
+    x: Vec3,
+    y: Vec3,
+    z: Vec3,
+    origin: Vec3,
+
+    fn of(from: Transform, seen: Transform) Seen {
+        const xf = from.invMul(seen);
+        return .{ .x = xf.turn(.init(1, 0, 0)), .y = xf.turn(.init(0, 1, 0)), .z = xf.turn(.init(0, 0, 1)), .origin = xf.position };
+    }
+
+    /// The solid seen from, as this one sees it.
+    fn back(self: Seen) Seen {
+        return .{
+            .x = .init(self.x.x, self.y.x, self.z.x),
+            .y = .init(self.x.y, self.y.y, self.z.y),
+            .z = .init(self.x.z, self.y.z, self.z.z),
+            .origin = self.unturn(self.origin).neg(),
+        };
+    }
+
+    inline fn turn(self: Seen, v: Vec3) Vec3 {
+        return .init(
+            self.x.x * v.x + self.y.x * v.y + self.z.x * v.z,
+            self.x.y * v.x + self.y.y * v.y + self.z.y * v.z,
+            self.x.z * v.x + self.y.z * v.y + self.z.z * v.z,
+        );
+    }
+
+    inline fn unturn(self: Seen, v: Vec3) Vec3 {
+        return .init(self.x.dot(v), self.y.dot(v), self.z.dot(v));
+    }
+
+    inline fn apply(self: Seen, p: Vec3) Vec3 {
+        return self.turn(p).add(self.origin);
+    }
+
+    /// How far out along `n` the solid `p`, which this places, begins.
+    inline fn nearest(self: Seen, p: Poly, n: Vec3) f32 {
+        return n.dot(self.origin) - p.extent(self.unturn(n.neg()));
+    }
+};
+
 const FaceQuery = struct { separation: f32, face: usize };
 
-/// The face of `a` that `b` is furthest out of.
-fn faceQuery(a: Placed, b: Placed) FaceQuery {
+/// The face of `a` that `b` is furthest out of, or the first one it is
+/// further than `margin` out of: the two do not touch.
+fn faceQuery(a: Poly, b: Poly, seen: Seen, margin: f32) FaceQuery {
     var best: FaceQuery = .{ .separation = -std.math.inf(f32), .face = 0 };
-    for (a.poly.faces, 0..) |_, f| {
-        const plane = a.plane(f);
-        const sep = plane.normal.dot(b.support(plane.normal.neg())) - plane.distance;
+    for (a.faces, 0..) |face, f| {
+        const sep = seen.nearest(b, face.normal) - face.distance;
         if (sep > best.separation) best = .{ .separation = sep, .face = f };
+        if (sep > margin) break;
     }
     return best;
 }
 
 const EdgeQuery = struct {
     separation: f32,
-    /// Out of `a` towards `b`.
+    /// Out of `a` towards `b`, in `a`'s frame.
     axis: Vec3,
-    /// A point on each edge, and which way it runs.
-    point_a: Vec3,
-    dir_a: Vec3,
-    point_b: Vec3,
-    dir_b: Vec3,
-    id: u32,
+    /// The two edges, by their places in their solids' lists.
+    edge_a: usize,
+    edge_b: usize,
 };
 
-/// The pair of edges, one of each, that the two are furthest apart across.
-fn edgeQuery(a: Placed, b: Placed) EdgeQuery {
-    var best: EdgeQuery = .{ .separation = -std.math.inf(f32), .axis = .zero, .point_a = .zero, .dir_a = .zero, .point_b = .zero, .dir_b = .zero, .id = 0 };
+/// Whether each edge of both has its own two faces, so that the pairs that
+/// can be nearest are known: see `isMinkowskiFace`.
+fn edgesHaveFaces(a: Poly, b: Poly) bool {
+    return a.edge_faces.len == a.edges.len and b.edge_faces.len == b.edges.len;
+}
+
+/// The pair of edges, one of each, that the two are furthest apart across,
+/// or the first further than `margin`.
+fn edgeQuery(a: Poly, b: Poly, seen: Seen, margin: f32) EdgeQuery {
+    var best: EdgeQuery = .{ .separation = -std.math.inf(f32), .axis = .zero, .edge_a = 0, .edge_b = 0 };
     const center_a = a.center();
-    const center_b = b.center();
-    const pruned = a.poly.edge_faces.len == a.poly.edges.len and b.poly.edge_faces.len == b.poly.edges.len;
-    for (a.poly.edges, 0..) |ea, i| {
-        const pa = a.vertex(ea[0]);
-        const da = a.vertex(ea[1]).sub(pa);
-        for (b.poly.edges, 0..) |eb, j| {
-            const pb = b.vertex(eb[0]);
-            const db = b.vertex(eb[1]).sub(pb);
-            var axis = da.cross(db).tryNorm() orelse continue;
-            var sep: f32 = undefined;
-            var on_a = pa;
-            var on_b = pb;
+    const between = seen.apply(b.center()).sub(center_a);
+    const pruned = edgesHaveFaces(a, b);
+    for (b.edges, 0..) |eb, j| {
+        const db = seen.turn(b.vertices[eb[1]].sub(b.vertices[eb[0]]));
+        const pb = if (pruned) seen.apply(b.vertices[eb[0]]) else Vec3.zero;
+        const b0 = if (pruned) seen.turn(b.faces[b.edge_faces[j][0]].normal).neg() else Vec3.zero;
+        const b1 = if (pruned) seen.turn(b.faces[b.edge_faces[j][1]].normal).neg() else Vec3.zero;
+        for (a.edges, 0..) |ea, i| {
+            const pa = a.vertices[ea[0]];
+            const da = a.vertices[ea[1]].sub(pa);
             if (pruned) {
                 // Only edges whose faces' normals cross on the sphere of
                 // directions can be nearest: then the edges themselves are.
-                const fa = a.poly.edge_faces[i];
-                const fb = b.poly.edge_faces[j];
-                if (!isMinkowskiFace(a.normalOf(fa[0]), a.normalOf(fa[1]), b.normalOf(fb[0]).neg(), b.normalOf(fb[1]).neg())) continue;
-                if (axis.dot(pa.sub(center_a)) < 0) axis = axis.neg();
-                sep = axis.dot(pb.sub(pa));
-            } else {
-                // Edges standing for every edge their way: how far apart the
-                // two are along the axis, whichever edges those are.
-                if (axis.dot(center_b.sub(center_a)) < 0) axis = axis.neg();
-                on_a = a.support(axis);
-                on_b = b.support(axis.neg());
-                sep = axis.dot(on_b) - axis.dot(on_a);
+                const fa = a.edge_faces[i];
+                if (!isMinkowskiFace(a.faces[fa[0]].normal, a.faces[fa[1]].normal, b0, b1)) continue;
             }
-            if (sep > best.separation) best = .{
-                .separation = sep,
-                .axis = axis,
-                .point_a = on_a,
-                .dir_a = da,
-                .point_b = on_b,
-                .dir_b = db,
-                .id = @intCast((i << 8) | j),
-            };
+            var axis = da.cross(db).tryNorm() orelse continue;
+            if (axis.dot(if (pruned) pa.sub(center_a) else between) < 0) axis = axis.neg();
+            // Edges standing for every edge their way: how far apart the two
+            // are along the axis, whichever edges those are.
+            const sep = if (pruned) axis.dot(pb.sub(pa)) else seen.nearest(b, axis) - a.extent(axis);
+            if (sep > best.separation) best = .{ .separation = sep, .axis = axis, .edge_a = i, .edge_b = j };
+            if (sep > margin) return best;
         }
     }
     return best;
@@ -509,31 +546,48 @@ fn isMinkowskiFace(a: Vec3, b: Vec3, c: Vec3, d: Vec3) bool {
     return cba * dba < 0 and adc * bdc < 0 and cba * bdc > 0;
 }
 
+/// How much less sunk an edge must be than the best face, or the second
+/// solid's face than the first's, to be the contact: a face is steadier.
+const face_preference = 0.002;
+
 fn polyPoly(a: Placed, b: Placed, margin: f32) Manifold {
-    const fa = faceQuery(a, b);
+    const seen: Seen = .of(a.xf, b.xf);
+    const fa = faceQuery(a.poly, b.poly, seen, margin);
     if (fa.separation > margin) return .{};
-    const fb = faceQuery(b, a);
+    const fb = faceQuery(b.poly, a.poly, seen.back(), margin);
     if (fb.separation > margin) return .{};
-    const edge = edgeQuery(a, b);
+    const edge = edgeQuery(a.poly, b.poly, seen, margin);
     if (edge.separation > margin) return .{};
 
-    // A face is the steadier contact: an edge only when it is clearly the
-    // way they are least sunk.
-    const tolerance = 0.002;
-    const face_best = @max(fa.separation, fb.separation);
-    if (edge.separation > face_best + tolerance) {
-        const reach = @max(a.reach(), b.reach());
-        const ua = edge.dir_a.norm();
-        const ub = edge.dir_b.norm();
-        const st = geometry.closestSegmentSegment(edge.point_a.mulAdd(ua, -reach), edge.point_a.mulAdd(ua, reach), edge.point_b.mulAdd(ub, -reach), edge.point_b.mulAdd(ub, reach));
-        const on_a = edge.point_a.mulAdd(ua, -reach).lerp(edge.point_a.mulAdd(ua, reach), st[0]);
-        const on_b = edge.point_b.mulAdd(ub, -reach).lerp(edge.point_b.mulAdd(ub, reach), st[1]);
-        var m: Manifold = .{ .normal = edge.axis };
-        m.add(.{ .point = on_a.add(on_b).scale(0.5), .separation = edge.separation, .id = 0x4000_0000 | edge.id });
-        return m;
-    }
-    if (fb.separation > fa.separation + tolerance) return faceContact(b, fb.face, a, true, margin);
+    if (edge.separation > @max(fa.separation, fb.separation) + face_preference) return edgeContact(a, b, edge);
+    if (fb.separation > fa.separation + face_preference) return faceContact(b, fb.face, a, true, margin);
     return faceContact(a, fa.face, b, false, margin);
+}
+
+/// The nearest points of the two edges' lines, each through the corner
+/// furthest towards the other solid.
+fn edgeContact(a: Placed, b: Placed, edge: EdgeQuery) Manifold {
+    const axis = a.xf.turn(edge.axis);
+    const ea = a.poly.edges[edge.edge_a];
+    const eb = b.poly.edges[edge.edge_b];
+    const pruned = edgesHaveFaces(a.poly, b.poly);
+    const pa = if (pruned) a.vertex(ea[0]) else a.support(axis);
+    const pb = if (pruned) b.vertex(eb[0]) else b.support(axis.neg());
+    const along_a = a.vertex(ea[1]).sub(a.vertex(ea[0])).norm();
+    const along_b = b.vertex(eb[1]).sub(b.vertex(eb[0])).norm();
+    const reach = @max(a.reach(), b.reach());
+    const from_a = pa.mulAdd(along_a, -reach);
+    const to_a = pa.mulAdd(along_a, reach);
+    const from_b = pb.mulAdd(along_b, -reach);
+    const to_b = pb.mulAdd(along_b, reach);
+    const st = geometry.closestSegmentSegment(from_a, to_a, from_b, to_b);
+    var m: Manifold = .{ .normal = axis };
+    m.add(.{
+        .point = from_a.lerp(to_a, st[0]).add(from_b.lerp(to_b, st[1])).scale(0.5),
+        .separation = edge.separation,
+        .id = 0x4000_0000 | @as(u32, @intCast((edge.edge_a << 8) | edge.edge_b)),
+    });
+    return m;
 }
 
 const ClipPoint = struct { p: Vec3, id: u32 };
@@ -549,15 +603,7 @@ fn faceContact(ref: Placed, ref_face: usize, inc: Placed, flip: bool, margin: f3
     const plane = ref.plane(ref_face);
     const n = plane.normal;
 
-    var inc_face: usize = 0;
-    var lowest: f32 = std.math.inf(f32);
-    for (inc.poly.faces, 0..) |_, f| {
-        const along = inc.normalOf(f).dot(n);
-        if (along < lowest) {
-            lowest = along;
-            inc_face = f;
-        }
-    }
+    const inc_face = inc.faceAlong(n.neg());
 
     var buffers: [2][max_clip]ClipPoint = undefined;
     var count: usize = 0;

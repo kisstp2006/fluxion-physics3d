@@ -219,6 +219,10 @@ const Stored = struct {
     body_a: BodyId,
     body_b: BodyId,
     sensor: bool,
+    /// Which triangle it is, plus one, for a mesh: see `contact.PairKey`.
+    part: u32,
+    /// Whether the step before had it too.
+    held: bool = false,
     impulses: [collide.max_points]contact.Impulse = @splat(.{}),
 };
 
@@ -384,14 +388,11 @@ fn dropShape(self: *World, handle: ShapeId, entry: *ShapeEntry) void {
     const tree = if (entry.in_static) &self.static_tree else &self.moving_tree;
     tree.remove(entry.proxy);
     for ([_]*ContactMap{ &self.contacts, &self.previous }) |map| {
-        while (true) {
-            var it = map.iterator();
-            const gone = while (it.next()) |kv| {
-                if (kv.value_ptr.shape_a.eql(handle) or kv.value_ptr.shape_b.eql(handle)) break kv;
-            } else null;
-            const kv = gone orelse break;
+        var it = map.iterator();
+        while (it.next()) |kv| {
+            if (!kv.value_ptr.shape_a.eql(handle) and !kv.value_ptr.shape_b.eql(handle)) continue;
             if (map == &self.contacts) self.dropTouch(kv.value_ptr.*);
-            _ = map.remove(kv.key_ptr.*);
+            map.removeByPtr(kv.key_ptr);
         }
     }
     _ = self.shapes.remove(handle);
@@ -657,6 +658,11 @@ pub fn step(self: *World, dt: f32) Error!void {
     std.mem.swap(ContactMap, &self.contacts, &self.previous);
     self.contacts.clearRetainingCapacity();
     self.constraints.clearRetainingCapacity();
+    // Every pair of the step before is held until it is found gone; and no
+    // entry moves while the constraints point at them.
+    var held = self.previous.valueIterator();
+    while (held.next()) |last| last.held = true;
+    try self.contacts.ensureTotalCapacity(gpa, @intCast(self.found.items.len));
     for (self.found.items) |f| {
         const ea = self.shapeAt(f.a);
         const eb = self.shapeAt(f.b);
@@ -666,15 +672,24 @@ pub fn step(self: *World, dt: f32) Error!void {
             .body_a = self.handleOfBody(ea.body_index),
             .body_b = self.handleOfBody(eb.body_index),
             .sensor = f.sensor,
+            .part = f.key.part,
         };
-        if (self.previous.get(f.key)) |last| stored.impulses = last.impulses;
+        const before = self.previous.getPtr(f.key);
+        if (before) |last| stored.impulses = last.impulses;
+        stored.held = before != null;
+        var kept: ?*[collide.max_points]contact.Impulse = null;
+        if (self.touches(f)) {
+            const entry = self.contacts.getOrPutAssumeCapacity(f.key);
+            entry.value_ptr.* = stored;
+            kept = &entry.value_ptr.impulses;
+            if (before) |last| last.held = false;
+        }
         if (!f.sensor) {
             const friction = s.friction_mix.of(ea.def.material.friction, eb.def.material.friction);
             const restitution = s.restitution_mix.of(ea.def.material.restitution, eb.def.material.restitution);
-            const warm: ?[collide.max_points]contact.Impulse = if (self.previous.contains(f.key)) stored.impulses else null;
-            try self.constraints.append(gpa, contact.prepare(f.key, &f.manifold, self.bodyAt(ea.body_index), self.bodyAt(eb.body_index), ea.body_index, eb.body_index, friction, restitution, warm, softness, static_softness));
+            const warm: ?[collide.max_points]contact.Impulse = if (before != null) stored.impulses else null;
+            try self.constraints.append(gpa, contact.prepare(kept, &f.manifold, self.bodyAt(ea.body_index), self.bodyAt(eb.body_index), ea.body_index, eb.body_index, friction, restitution, warm, softness, static_softness));
         }
-        if (self.touches(f)) try self.contacts.put(gpa, f.key, stored);
     }
 
     // 7. The substeps: the joints first in every pass, then the contacts.
@@ -700,7 +715,7 @@ pub fn step(self: *World, dt: f32) Error!void {
 
     // 9. What each point pushed, for the next step.
     for (self.constraints.items) |*c| {
-        if (self.contacts.getPtr(c.key)) |kept| kept.impulses = contact.impulsesOf(c);
+        if (c.kept) |kept| kept.* = contact.impulsesOf(c);
     }
 
     // 10. What began and stopped touching. A pair of which nothing moved
@@ -708,7 +723,8 @@ pub fn step(self: *World, dt: f32) Error!void {
     //     not looked at, and touches as it did.
     var it = self.previous.iterator();
     while (it.next()) |kv| {
-        if (self.contacts.contains(kv.key_ptr.*)) continue;
+        // Not held any more: this step has it.
+        if (!kv.value_ptr.held) continue;
         const was = kv.value_ptr.*;
         const still = self.shapes.contains(was.shape_a) and self.shapes.contains(was.shape_b);
         if (still and !self.isMover(was.body_a) and !self.isMover(was.body_b)) {
@@ -717,9 +733,9 @@ pub fn step(self: *World, dt: f32) Error!void {
         }
         if (still) try self.endOnce(was);
     }
-    var now = self.contacts.iterator();
-    while (now.next()) |kv| {
-        if (!self.previous.contains(kv.key_ptr.*)) try self.beginOnce(kv.value_ptr.*);
+    var now = self.contacts.valueIterator();
+    while (now.next()) |stored| {
+        if (!stored.held) try self.beginOnce(stored.*);
     }
 
     // 11. Islands that have been still long enough fall asleep.
@@ -758,14 +774,18 @@ fn eventOf(stored: Stored) ContactEvent {
 /// A mesh's triangles are pairs of their own: two of them touching is one
 /// touch, said once.
 fn beginOnce(self: *World, stored: Stored) Error!void {
-    for (self.begin_events.items) |e| if (e.shape_a.eql(stored.shape_a) and e.shape_b.eql(stored.shape_b)) return;
-    if (self.wasTouching(stored, &self.previous)) return;
+    if (stored.part != 0) {
+        for (self.begin_events.items) |e| if (e.shape_a.eql(stored.shape_a) and e.shape_b.eql(stored.shape_b)) return;
+        if (self.wasTouching(stored, &self.previous)) return;
+    }
     try self.begin_events.append(self.gpa, eventOf(stored));
 }
 
 fn endOnce(self: *World, stored: Stored) Error!void {
-    for (self.end_events.items) |e| if (e.shape_a.eql(stored.shape_a) and e.shape_b.eql(stored.shape_b)) return;
-    if (self.wasTouching(stored, &self.contacts)) return;
+    if (stored.part != 0) {
+        for (self.end_events.items) |e| if (e.shape_a.eql(stored.shape_a) and e.shape_b.eql(stored.shape_b)) return;
+        if (self.wasTouching(stored, &self.contacts)) return;
+    }
     try self.end_events.append(self.gpa, eventOf(stored));
 }
 
@@ -798,6 +818,8 @@ const PairFinder = struct {
         // Both moving: found from both, and kept from the lower.
         const other_moves = world.mover_mark.items.len > theirs.body_index and world.mover_mark.items[theirs.body_index] == world.step_count;
         if (other_moves and other < self.shape) return true;
+        // Met by the grown box in the tree alone.
+        if (other_moves and !world.tight.items[other].overlaps(world.tight.items[self.shape])) return true;
         if (!world.settings.filter_rule.touches(self.entry.def.filter, theirs.def.filter)) return true;
         const mine = world.bodyAt(self.entry.body_index);
         const their_body = world.bodyAt(theirs.body_index);

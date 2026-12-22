@@ -82,7 +82,8 @@ pub const PointConstraint = struct {
 };
 
 pub const Constraint = struct {
-    key: PairKey,
+    /// Where the world keeps what the points end with, if the two touch.
+    kept: ?*[collide.max_points]Impulse,
     body_a: u32,
     body_b: u32,
     normal: Vec3,
@@ -112,7 +113,7 @@ inline fn angularPart(inv_inertia: Mat3, r: Vec3, n: Vec3) f32 {
 /// The constraint for one manifold. `warm` is what the same pair ended the
 /// last step with, or null.
 pub fn prepare(
-    key: PairKey,
+    kept: ?*[collide.max_points]Impulse,
     manifold: *const Manifold,
     a: *const Body,
     b: *const Body,
@@ -127,7 +128,7 @@ pub fn prepare(
     const n = manifold.normal;
     const t = geometry.basis(n);
     var c: Constraint = .{
-        .key = key,
+        .kept = kept,
         .body_a = index_a,
         .body_b = index_b,
         .normal = n,
@@ -230,18 +231,33 @@ pub fn warmStart(c: *const Constraint, a: *Body, b: *Body) void {
 /// How deep a point is now: its depth when the manifold was made, and how
 /// far its two copies - one on each body - have moved apart along the
 /// normal since. Negative is sunk in.
-inline fn separationNow(c: *const Constraint, p: *const PointConstraint, a: *const Body, b: *const Body) f32 {
-    const pa = a.transform.apply(p.local_a);
-    const pb = b.transform.apply(p.local_b);
-    return p.separation + pb.sub(pa).dot(c.normal);
-}
+const Depths = struct {
+    /// How far apart the bodies' origins are along the normal, and the
+    /// normal in each body's frame: the same for every point.
+    origins: f32,
+    normal_a: Vec3,
+    normal_b: Vec3,
+
+    fn of(c: *const Constraint, a: *const Body, b: *const Body) Depths {
+        return .{
+            .origins = b.transform.position.sub(a.transform.position).dot(c.normal),
+            .normal_a = a.transform.unturn(c.normal),
+            .normal_b = b.transform.unturn(c.normal),
+        };
+    }
+
+    inline fn now(self: Depths, p: *const PointConstraint) f32 {
+        return p.separation + self.origins + self.normal_b.dot(p.local_b) - self.normal_a.dot(p.local_a);
+    }
+};
 
 /// One pass: the normal of each point, then its friction - which can be no
 /// more than how hard the normal pressed.
 pub fn solve(c: *Constraint, a: *Body, b: *Body, step: Step, comptime pass: Pass) void {
     var v: Velocities = .of(a, b);
+    const depths: Depths = .of(c, a, b);
     for (c.points[0..c.count]) |*p| {
-        const s = separationNow(c, p, a, b);
+        const s = depths.now(p);
         var bias: f32 = 0;
         var mass_scale: f32 = 1;
         var impulse_scale: f32 = 0;
