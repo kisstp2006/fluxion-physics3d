@@ -100,6 +100,8 @@ pub fn distance(a: Proxy, b: Proxy) Result {
 
     var iterations: u32 = 0;
     var last_distance_sq: f32 = std.math.inf(f32);
+    var nearest = simplex;
+    var nearest_count = count;
     while (iterations < max_iterations) : (iterations += 1) {
         const closest = solve(&simplex, &count);
         if (count == 4) return finish(simplex[0..count], true, iterations);
@@ -108,6 +110,8 @@ pub fn distance(a: Proxy, b: Proxy) Result {
         // No nearer than last time: it has converged.
         if (distance_sq >= last_distance_sq) break;
         last_distance_sq = distance_sq;
+        nearest = simplex;
+        nearest_count = count;
 
         const d = closest.neg();
         const next = vertexOf(a, b, a.support(d.neg()), b.support(d));
@@ -124,8 +128,7 @@ pub fn distance(a: Proxy, b: Proxy) Result {
         simplex[count] = next;
         count += 1;
     }
-    _ = solve(&simplex, &count);
-    return finish(simplex[0..count], false, iterations);
+    return finish(nearest[0..nearest_count], false, iterations);
 }
 
 fn vertexOf(a: Proxy, b: Proxy, ia: u32, ib: u32) Vertex {
@@ -247,6 +250,10 @@ fn two(simplex: *[4]Vertex, count: *usize, i: usize, j: usize, t: f32) Vec3 {
     return simplex[0].w.lerp(simplex[1].w, t);
 }
 
+/// How far out of a face's plane the fourth point must be, for how far away it
+/// is, for the side it is on to be more than rounding.
+const flat_tetrahedron = 1e-5;
+
 /// The origin inside the tetrahedron, or the nearest point of whichever of
 /// its faces it is outside of that is nearest.
 fn solveTetrahedron(simplex: *[4]Vertex, count: *usize) Vec3 {
@@ -260,10 +267,13 @@ fn solveTetrahedron(simplex: *[4]Vertex, count: *usize) Vec3 {
         const c = simplex[f[2]].w;
         const opposite = simplex[f[3]].w;
         const n = b.sub(a).cross(c.sub(a));
-        // The origin and the fourth point on the same side: not this face.
+        // The origin and the fourth point on the same side: not this face,
+        // unless all four are as good as in one plane, which has no sides.
+        const to_opposite = opposite.sub(a);
         const origin_side = n.dot(a.neg());
-        const other_side = n.dot(opposite.sub(a));
-        if (origin_side * other_side > 0) continue;
+        const other_side = n.dot(to_opposite);
+        const flat = other_side * other_side <= flat_tetrahedron * flat_tetrahedron * n.lenSq() * to_opposite.lenSq();
+        if (!flat and origin_side * other_side > 0) continue;
         var trial = simplex.*;
         var trial_count: usize = 4;
         const near = solveTriangle(&trial, &trial_count, f[0], f[1], f[2]);
@@ -383,4 +393,29 @@ test "a box cast at another stops a target short of it, and one cast away misses
     const along = uphill.scale(0.08).sub(n.scale(1e-8));
     try testing.expect(cast(.{ .points = &slope }, ball, along, 0.01, 1) == null);
     try testing.expectEqual(@as(f32, 0), cast(.{ .points = &slope }, ball, along.sub(n.scale(0.01)), 0.01, 1).?.fraction);
+}
+
+test "no corner of either solid is nearer than the nearest points found" {
+    // A round end's corners all lie in one plane, and any four of those make
+    // a flat tetrahedron.
+    var post: [32]Vec3 = undefined;
+    for (&post, 0..) |*corner, i| {
+        const angle = std.math.tau * @as(f32, @floatFromInt(i % 16)) / 16;
+        corner.* = .init(0.4 * @cos(angle), if (i < 16) -0.5 else 0.5, 0.4 * @sin(angle));
+    }
+    // A sliver of a triangle is the most the search is still a little off for.
+    const past_most = 0.05;
+    var random = std.Random.DefaultPrng.init(1);
+    const r = random.random();
+    for (0..100_000) |_| {
+        const place = Vec3.init(r.float(f32) - 0.5, r.float(f32) - 0.5, r.float(f32) - 0.5).scale(4);
+        const turn = (geometry.Quat{ .x = r.floatNorm(f32), .y = r.floatNorm(f32), .z = r.floatNorm(f32), .w = r.floatNorm(f32) }).norm();
+        const a: Proxy = .{ .points = &post };
+        const b: Proxy = .{ .points = cube[0..3], .xf = .{ .position = place, .rotation = turn } };
+        const found = distance(a, b);
+        if (found.overlap or found.distance < 0.01) continue;
+        const n = found.normal();
+        for (0..a.points.len) |i| try testing.expect(a.point(@intCast(i)).sub(found.point_a).dot(n) < past_most);
+        for (0..b.points.len) |i| try testing.expect(b.point(@intCast(i)).sub(found.point_b).dot(n) > -past_most);
+    }
 }
