@@ -152,6 +152,10 @@ six, a ball rolling down a slope, a capsule standing on a floor of
 triangles, a ball through a sensor, a box riding a lift, a bouncing ball -
 and builds the library for `wasm32-freestanding` too.
 
+On an x86-64 computer it is built for processors with AVX2 and FMA (x86-64-v3),
+whichever computer that is. `-Dcpu=` names another, `-Dcpu=native` its own; with
+`-Dtarget=` alone it is the plainest of that kind.
+
 ## Licence
 
 MIT OR Apache-2.0, at your option. See `LICENSE-MIT` and `LICENSE-APACHE`.

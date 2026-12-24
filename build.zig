@@ -6,7 +6,7 @@ const core_dir = "Code/EnginePlugins/Physics3D/";
 const test_dir = "UnitTests/EnginePluginsTest/Physics3D/";
 
 pub fn build(b: *std.Build) void {
-    const target = b.standardTargetOptions(.{});
+    const target = b.standardTargetOptions(.{ .default_target = oldestProcessor(b) });
     const optimize = b.standardOptimizeOption(.{});
 
     const mod = module(b, target, optimize, .exported);
@@ -162,4 +162,13 @@ fn cIncludes(b: *std.Build) [2]std.Build.LazyPath {
         b.dependency("fluxion_foundation", .{}).path("Code/Foundation/Basics"),
         b.dependency("fluxion_math", .{}).path("Code/Foundation/Math"),
     };
+}
+
+/// The oldest processor the library runs on, stated so that it does not depend
+/// on the building computer's own: x86-64-v3 (AVX2 and FMA), as the games
+/// compiled ahead of time are for. `-Dcpu` names another. A computer of another
+/// kind builds for itself.
+fn oldestProcessor(b: *std.Build) std.Target.Query {
+    if (b.graph.host.result.cpu.arch != .x86_64) return .{};
+    return .{ .cpu_model = .{ .explicit = &std.Target.x86.cpu.x86_64_v3 } };
 }
