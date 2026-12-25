@@ -33,6 +33,19 @@ public sealed unsafe class World : IDisposable
     /// <summary>One step of <paramref name="seconds"/>.</summary>
     public void Step(float seconds) => PhysicsException.Check(Native.WorldStep(Core, seconds));
 
+    /// <summary>What it steps with; set, all of it but the gravity holds from the next step on, and what is in the world stays
+    /// in it: <c>world.Settings = world.Settings with { Substeps = 8 }</c>.</summary>
+    public Settings Settings
+    {
+        get
+        {
+            Settings held;
+            Native.WorldSettings(Core, &held);
+            return held;
+        }
+        set => Native.WorldSetSettings(Core, &value);
+    }
+
     /// <summary>Which way and how hard bodies fall, in metres a second each second.</summary>
     public Vector3 Gravity
     {

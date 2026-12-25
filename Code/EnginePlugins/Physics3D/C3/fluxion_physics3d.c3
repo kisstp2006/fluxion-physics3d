@@ -306,6 +306,9 @@ extern fn usz World.touching_count(self) @cname("fx_physics3d_touching_count");
 fn void? World.step(self, float dt) => check(fx_physics3d_world_step(self, dt));
 
 <* Which way and how hard bodies fall, in metres a second each second. *>
+extern fn void World.settings(self, Settings* out) @cname("fx_physics3d_world_settings");
+<* All but the gravity, from the next step on. *>
+extern fn void World.set_settings(self, Settings* settings) @cname("fx_physics3d_world_set_settings");
 extern fn Vec3 World.gravity(self) @cname("fx_physics3d_world_gravity");
 extern fn void World.set_gravity(self, Vec3 gravity) @cname("fx_physics3d_world_set_gravity");
 

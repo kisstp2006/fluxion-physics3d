@@ -174,6 +174,10 @@ FX_PHYSICS3D_API fx_physics3d_status fx_physics3d_world_create(const fx_physics3
                                                                fx_physics3d_world **out);
 FX_PHYSICS3D_API void fx_physics3d_world_destroy(fx_physics3d_world *world);
 FX_PHYSICS3D_API fx_physics3d_status fx_physics3d_world_step(fx_physics3d_world *world, float dt);
+/* What it steps with. Set, everything but the gravity holds from the next step on, and what is in the world
+ * stays in it. */
+FX_PHYSICS3D_API void fx_physics3d_world_settings(const fx_physics3d_world *world, fx_physics3d_settings *out);
+FX_PHYSICS3D_API void fx_physics3d_world_set_settings(fx_physics3d_world *world, const fx_physics3d_settings *settings);
 /* Which way and how hard bodies fall, in metres a second each second. */
 FX_PHYSICS3D_API fx_physics3d_vec3 fx_physics3d_world_gravity(const fx_physics3d_world *world);
 FX_PHYSICS3D_API void fx_physics3d_world_set_gravity(fx_physics3d_world *world, fx_physics3d_vec3 gravity);

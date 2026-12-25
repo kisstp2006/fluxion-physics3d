@@ -274,9 +274,8 @@ export fn fx_physics3d_mesh_triangles(mesh: *const p.Mesh, out: ?[*]u32, capacit
     return count;
 }
 
-export fn fx_physics3d_settings_init(out: *Settings) void {
-    const s: p.Settings = .{};
-    out.* = .{
+fn toC(s: p.Settings) Settings {
+    return .{
         .gravity = s.gravity,
         .substeps = s.substeps,
         .linear_slop = s.linear_slop,
@@ -300,9 +299,12 @@ export fn fx_physics3d_settings_init(out: *Settings) void {
     };
 }
 
-export fn fx_physics3d_world_create(settings: ?*const Settings, out: **World) Status {
-    var s: p.Settings = .{};
-    if (settings) |c| s = .{
+export fn fx_physics3d_settings_init(out: *Settings) void {
+    out.* = toC(.{});
+}
+
+fn fromC(c: *const Settings) p.Settings {
+    return .{
         .gravity = c.gravity,
         .substeps = c.substeps,
         .linear_slop = c.linear_slop,
@@ -324,6 +326,10 @@ export fn fx_physics3d_world_create(settings: ?*const Settings, out: **World) St
         .friction_mix = @fromBackingInt(@intCast(c.friction_mix)),
         .restitution_mix = @fromBackingInt(@intCast(c.restitution_mix)),
     };
+}
+
+export fn fx_physics3d_world_create(settings: ?*const Settings, out: **World) Status {
+    const s: p.Settings = if (settings) |c| fromC(c) else .{};
     const w = gpa.create(World) catch return .out_of_memory;
     w.* = .{ .world = .init(gpa, s) };
     out.* = w;
@@ -343,6 +349,16 @@ export fn fx_physics3d_world_destroy(world: ?*World) void {
 export fn fx_physics3d_world_step(w: *World, dt: f32) Status {
     w.world.step(dt) catch |err| return status(err);
     return .ok;
+}
+
+export fn fx_physics3d_world_settings(world: *const World, out: *Settings) void {
+    out.* = toC(world.world.settings);
+}
+
+export fn fx_physics3d_world_set_settings(world: *World, settings: *const Settings) void {
+    const gravity = world.world.settings.gravity;
+    world.world.settings = fromC(settings);
+    world.world.settings.gravity = gravity;
 }
 
 export fn fx_physics3d_world_gravity(world: *const World) Vec3 {

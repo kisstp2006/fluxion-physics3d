@@ -123,6 +123,20 @@ static class Program
         Check(w.JointCount == 0 && w.BodyCount == 4 && !w.TryGet(rock, out _), "destroyed");
     }
 
+    static void SettingsChanged()
+    {
+        using var w = new World(Settings.Default with { Gravity = Vector3.Zero });
+        var bullet = Add(w, BodyType.Dynamic, Vector3.Zero, Geometry.Sphere(0.5f));
+        w.SetLinearVelocity(bullet, new(300, 0, 0));
+        w.Step(Dt);
+        Check(MathF.Abs(w.Get(bullet).LinearVelocity.X - 100) < 0.01f, "no faster than the most");
+        w.Settings = w.Settings with { MaxSpeed = 500, Substeps = 2, FrictionMix = Mix.Average, FilterRule = FilterRule.Either, Gravity = new(0, 50, 0) };
+        w.SetLinearVelocity(bullet, new(300, 0, 0));
+        w.Step(Dt);
+        Check(w.Get(bullet).LinearVelocity == new Vector3(300, 0, 0), "another most, in a world with a body in it");
+        Check(w.Settings is { MaxSpeed: 500, Substeps: 2, FrictionMix: Mix.Average, FilterRule: FilterRule.Either, TimeToSleep: 0.5f } && w.Settings.Gravity == Vector3.Zero, "read back, and the gravity stays what it is");
+    }
+
     static void ChangedAfter()
     {
         using var world = new World();
@@ -162,6 +176,7 @@ static class Program
         Layouts();
         BallOnAMesh();
         HullHingeAndQueries();
+        SettingsChanged();
         ChangedAfter();
         Console.WriteLine($"Fluxion.Physics3D: all {checks} checks passed");
         return 0;
